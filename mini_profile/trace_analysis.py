@@ -1,0 +1,293 @@
+"""Read one torch profiler Chrome trace of training steps into numbers: where each step's wall time goes, how busy
+the GPU is, and which modules, autograd nodes, operators and kernels the GPU and the host spend it in."""
+
+import gzip
+import json
+import re
+from bisect import bisect_right
+from collections import defaultdict
+from dataclasses import dataclass
+from pathlib import Path
+
+_GPU_CATEGORIES = ("kernel", "gpu_memcpy", "gpu_memset")
+_LAUNCH_CATEGORIES = ("cuda_runtime", "cuda_driver")
+_STEP_PREFIX = "ProfilerStep#"
+_AUTOGRAD_PREFIX = "autograd::engine::evaluate_function: "
+_CHECKPOINT_NODE = f"{_AUTOGRAD_PREFIX}CheckpointFunctionBackward"
+_MODULE_PREFIX = "nn.Module: "
+_INSTANCE_SUFFIX = re.compile(r"_\d+$")
+_SYNC_CALLS = ("cudaStreamSynchronize", "cudaDeviceSynchronize", "cudaEventSynchronize")
+_TABLE_ROWS = 40
+
+
+@dataclass(frozen=True)
+class _Span:
+    """One complete trace event: microseconds, on one thread or GPU stream."""
+
+    name: str
+    start: float
+    end: float
+    tid: int
+    args: dict
+
+    @property
+    def duration(self) -> float:
+        return self.end - self.start
+
+
+class _Nest:
+    """Properly nested spans of one thread, answering which spans hold a time point, outermost first."""
+
+    def __init__(self, spans: list[_Span]):
+        self.spans = sorted(spans, key=lambda span: (span.start, -span.end))
+        self.parents: list[int] = []
+        stack: list[int] = []
+        for index, span in enumerate(self.spans):
+            while stack and self.spans[stack[-1]].end <= span.start:
+                stack.pop()
+            self.parents.append(stack[-1] if stack else -1)
+            stack.append(index)
+        self._starts = [span.start for span in self.spans]
+
+    def ancestry(self, index: int) -> list[int]:
+        """Span ``index`` and the spans around it, outermost first."""
+        chain = []
+        while index >= 0:
+            chain.append(index)
+            index = self.parents[index]
+        return chain[::-1]
+
+    def chain(self, time: float) -> list[int]:
+        """Indices of the spans that hold ``time``, outermost first."""
+        index = bisect_right(self._starts, time) - 1
+        while index >= 0 and self.spans[index].end <= time:
+            index = self.parents[index]
+        return self.ancestry(index)
+
+    def self_durations(self) -> list[float]:
+        """Each span's duration less its direct children's."""
+        own = [span.duration for span in self.spans]
+        for index, parent in enumerate(self.parents):
+            if parent >= 0:
+                own[parent] -= self.spans[index].duration
+        return own
+
+
+def _load_spans(path: Path) -> dict[str, list[_Span]]:
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt") as handle:
+        events = json.load(handle)["traceEvents"]
+    by_category: dict[str, list[_Span]] = defaultdict(list)
+    for event in events:
+        if event.get("ph") == "X" and "dur" in event:
+            start, category = float(event["ts"]), event.get("cat", "")
+            # A trace holds millions of Python frames, and nothing reads their arguments.
+            args = {} if category == "python_function" else event.get("args", {})
+            by_category[category].append(
+                _Span(event["name"], start, start + float(event["dur"]), event.get("tid", 0), args)
+            )
+    return by_category
+
+
+def _union_length(intervals: list[tuple[float, float]]) -> float:
+    total, reach = 0.0, float("-inf")
+    for start, end in sorted(intervals):
+        if end > reach:
+            total += end - max(start, reach)
+            reach = end
+    return total
+
+
+def _by_thread(spans: list[_Span]) -> dict[int, _Nest]:
+    threads: dict[int, list[_Span]] = defaultdict(list)
+    for span in spans:
+        threads[span.tid].append(span)
+    return {tid: _Nest(group) for tid, group in threads.items()}
+
+
+def _module_path(nest: _Nest, chain: list[int], root: re.Pattern) -> str:
+    """The module classes holding a point, from the first one matching ``root`` inward, instance numbers dropped."""
+    classes = [_INSTANCE_SUFFIX.sub("", nest.spans[index].name.removeprefix(_MODULE_PREFIX)) for index in chain]
+    first = next((position for position, name in enumerate(classes) if root.search(name)), 0)
+    return " > ".join(classes[first:]) or "(no module)"
+
+
+def _top(table: dict, key: str, rows: int = _TABLE_ROWS) -> list[dict]:
+    ranked = sorted(table.items(), key=lambda item: -item[1][key])[:rows]
+    return [{"name": name, **{field: round(value, 1) for field, value in entry.items()}} for name, entry in ranked]
+
+
+def _backward_phase(names: list[str]) -> str:
+    """The phase of a point whose enclosing autograd nodes are ``names``, outermost first."""
+    if _CHECKPOINT_NODE not in names:
+        return "backward outside the checkpointed layers"
+    return "checkpoint recompute" if names[-1] == _CHECKPOINT_NODE else "backward inside a layer"
+
+
+def summarize_trace(path: Path, layer_class: str) -> dict:
+    """Per profiled step, in milliseconds: the step's wall time split into host phases that add up to it, the GPU's
+    busy time and launch count, and the GPU time by the phase that launched it. Then tables, each a mean per step,
+    of GPU and host time by module path (rooted at the first class matching ``layer_class``), by autograd node, by
+    operator with its input shapes, by kernel, by Python frame and by CUDA runtime call."""
+    spans = _load_spans(path)
+    annotations = spans["user_annotation"]
+    steps = sorted((span for span in annotations if span.name.startswith(_STEP_PREFIX)), key=lambda span: span.start)
+    if not steps:
+        raise ValueError(f"{path} holds no {_STEP_PREFIX} annotation: the profiler recorded no step")
+    main_tid = steps[0].tid
+    root = re.compile(layer_class)
+
+    modules = _by_thread([span for span in spans["python_function"] if span.name.startswith(_MODULE_PREFIX)])
+    frames = _by_thread([span for span in spans["python_function"] if not span.name.startswith(_MODULE_PREFIX)])
+    operators = _by_thread(spans["cpu_op"])
+    nodes = _by_thread([span for span in spans["cpu_op"] if span.name.startswith(_AUTOGRAD_PREFIX)])
+    runtime_calls = [span for category in _LAUNCH_CATEGORIES for span in spans[category]]
+    launches = {span.args["correlation"]: span for span in runtime_calls if "correlation" in span.args}
+    gpu_spans = [span for category in _GPU_CATEGORIES for span in spans[category]]
+    main_phases = {
+        "optimizer": [span for span in annotations if span.name.startswith("Optimizer.step#")],
+        "zero_grad": [span for span in annotations if span.name.startswith("Optimizer.zero_grad#")],
+        "data loading": [span for span in annotations if "DataLoader" in span.name],
+    }
+
+    def within(span: _Span, step: _Span) -> bool:
+        return step.start <= span.start < step.end
+
+    def phase_of(tid: int, time: float) -> str:
+        """Which part of the step the host is in at ``time`` on thread ``tid``."""
+        if tid in nodes and (chain := nodes[tid].chain(time)):
+            return _backward_phase([nodes[tid].spans[index].name for index in chain])
+        if tid != main_tid:
+            return "other threads"
+        for phase, phase_spans in main_phases.items():
+            if any(span.start <= time < span.end for span in phase_spans):
+                return phase
+        return "forward" if main_tid in modules and modules[main_tid].chain(time) else "other host work"
+
+    per_step = []
+    tables: dict[str, dict] = {
+        name: defaultdict(lambda: defaultdict(float))
+        for name in ("modules", "autograd_nodes", "operators", "kernels", "python_frames", "runtime_calls", "syncs")
+    }
+    for step in steps:
+        wall = step.duration
+        step_gpu = [span for span in gpu_spans if within(span, step)]
+        phases: dict[str, float] = defaultdict(float)
+        gpu_by_phase: dict[str, float] = defaultdict(float)
+
+        # Host wall time on the main thread. The backward call is split by what the autograd thread ran inside it.
+        for nest in nodes.values():
+            for index, own in enumerate(nest.self_durations()):
+                span = nest.spans[index]
+                if within(span, step):
+                    phases[_backward_phase([nest.spans[i].name for i in nest.ancestry(index)])] += own
+                    node = tables["autograd_nodes"][span.name.removeprefix(_AUTOGRAD_PREFIX)]
+                    node["host_self_ms"] += own / 1e3
+                    node["calls"] += 1
+        backward_wall = _union_length(
+            [
+                (span.start, span.end)
+                for span in (frames[main_tid].spans if main_tid in frames else [])
+                if within(span, step) and span.name.endswith(": backward") and "_tensor.py" in span.name
+            ]
+        )
+        phases["backward: autograd engine between nodes"] = max(0.0, backward_wall - sum(phases.values()))
+        for phase, phase_spans in main_phases.items():
+            phases[phase] = _union_length([(span.start, span.end) for span in phase_spans if within(span, step)])
+        if main_tid in modules:
+            nest = modules[main_tid]
+            phases["forward"] = _union_length(
+                [
+                    (span.start, span.end)
+                    for index, span in enumerate(nest.spans)
+                    if nest.parents[index] < 0 and within(span, step)
+                ]
+            )
+        phases["other host work"] = max(0.0, wall - sum(phases.values()))
+
+        # GPU time by what launched it.
+        for span in step_gpu:
+            launch = launches.get(span.args.get("correlation"))
+            milliseconds = span.duration / 1e3
+            tables["kernels"][span.name[:120]]["gpu_ms"] += milliseconds
+            tables["kernels"][span.name[:120]]["calls"] += 1
+            if launch is None:
+                gpu_by_phase["unattributed"] += span.duration
+                continue
+            gpu_by_phase[phase_of(launch.tid, launch.start)] += span.duration
+            if launch.tid in modules:
+                nest = modules[launch.tid]
+                module = tables["modules"][_module_path(nest, nest.chain(launch.start), root)]
+                module["gpu_ms"] += milliseconds
+                module["launches"] += 1
+            if launch.tid in nodes and (chain := nodes[launch.tid].chain(launch.start)):
+                node = nodes[launch.tid].spans[chain[-1]].name.removeprefix(_AUTOGRAD_PREFIX)
+                tables["autograd_nodes"][node]["gpu_ms"] += milliseconds
+            if launch.tid in operators and (chain := operators[launch.tid].chain(launch.start)):
+                operator = operators[launch.tid].spans[chain[-1]]
+                entry = tables["operators"][f"{operator.name} {operator.args.get('Input Dims', '')}"[:160]]
+                entry["gpu_ms"] += milliseconds
+                entry["launches"] += 1
+
+        # Host time by module and by Python frame, and what the host asks the CUDA runtime for.
+        for tid, nest in modules.items():
+            for index, own in enumerate(nest.self_durations()):
+                span = nest.spans[index]
+                if within(span, step):
+                    module = tables["modules"][_module_path(nest, nest.ancestry(index), root)]
+                    module["host_self_ms"] += own / 1e3
+                    module["calls"] += 1
+                    module["recompute_calls"] += phase_of(tid, span.start) == "checkpoint recompute"
+        for nest in frames.values():
+            for index, own in enumerate(nest.self_durations()):
+                span = nest.spans[index]
+                if within(span, step):
+                    frame = tables["python_frames"][span.name[-110:]]
+                    frame["host_self_ms"] += own / 1e3
+                    frame["calls"] += 1
+        for span in runtime_calls:
+            if within(span, step):
+                call = tables["runtime_calls"][span.name]
+                call["calls"] += 1
+                call["host_ms"] += span.duration / 1e3
+                if span.name in _SYNC_CALLS and span.tid in modules:
+                    nest = modules[span.tid]
+                    sync = tables["syncs"][f"{span.name} in {_module_path(nest, nest.chain(span.start), root)}"]
+                    sync["calls"] += 1
+                    sync["host_ms"] += span.duration / 1e3
+
+        busy = _union_length([(max(span.start, step.start), min(span.end, step.end)) for span in step_gpu])
+        per_step.append(
+            {
+                "step": step.name,
+                "wall_ms": round(wall / 1e3, 2),
+                "gpu_busy_ms": round(busy / 1e3, 2),
+                "gpu_idle_share": round(1 - busy / wall, 4),
+                "kernel_launches": sum(within(span, step) for span in spans["kernel"]),
+                "gpu_copies_and_sets": sum(
+                    within(span, step) for category in _GPU_CATEGORIES[1:] for span in spans[category]
+                ),
+                "host_wall_ms_by_phase": {phase: round(value / 1e3, 2) for phase, value in sorted(phases.items())},
+                "gpu_ms_by_launching_phase": {
+                    phase: round(value / 1e3, 2) for phase, value in sorted(gpu_by_phase.items())
+                },
+            }
+        )
+
+    for table in tables.values():
+        for entry in table.values():
+            for field in entry:
+                entry[field] /= len(steps)
+    return {
+        "trace": path.name,
+        "steps": per_step,
+        "modules_by_gpu": _top(tables["modules"], "gpu_ms"),
+        "modules_by_host": _top(tables["modules"], "host_self_ms"),
+        "autograd_nodes_by_gpu": _top(tables["autograd_nodes"], "gpu_ms"),
+        "autograd_nodes_by_host": _top(tables["autograd_nodes"], "host_self_ms"),
+        "operators_by_gpu": _top(tables["operators"], "gpu_ms"),
+        "kernels_by_gpu": _top(tables["kernels"], "gpu_ms"),
+        "python_frames_by_host": _top(tables["python_frames"], "host_self_ms"),
+        "runtime_calls": _top(tables["runtime_calls"], "calls"),
+        "syncs_by_module": _top(tables["syncs"], "calls"),
+    }
