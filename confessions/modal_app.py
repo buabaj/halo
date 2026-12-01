@@ -28,6 +28,7 @@ image = (
     .env(
         {
             "PYTHONPATH": HALO_ROOT,
+            "HALO_IN_CONTAINER": "1",  # whitehalo runs Halo in place instead of looking for Docker
             "CUDA_DEVICE_MAX_CONNECTIONS": "1",
             "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
             "HF_HOME": str(SCRATCH / "hf"),
