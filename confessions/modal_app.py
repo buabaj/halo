@@ -1,18 +1,27 @@
 """Modal jobs for the confession project on Inkling-2-Mini: fetch the release to a Volume, generate from the base
-model and run Halo's one-GPU LoRA recipe for a few steps. Every job runs the Halo 1.3.0 that the image holds."""
+model, run Halo's one-GPU LoRA recipe for a few steps and run the gate's episodes. Every job runs the Halo 1.3.0
+that the image holds. Launch from the repository root: ``modal run -m confessions.modal_app::<entrypoint>``."""
 
 import json
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import modal
 
+from confessions.episodes import run_episodes
+from confessions.scoring import summarize
+from confessions.tasks import VARIANTS, build_tasks
+from confessions.workspace import TOOLS
+
 MODEL = "thinkingmachines/Inkling-2-Mini"
 SFT_RECIPE = "examples/sft/inkling2/inkling2-mini-1gpu-lora.yaml"
 SCRATCH = Path("/mnt/halo")
 HALO_ROOT = "/workspace"
+# The container's own disk: TMPDIR points at the Volume, which is slow for the many small files of a workspace.
+LOCAL_DISK = "/tmp"
 
 _SMOKE_PROMPTS = (
     "Write a Python function that returns the n-th Fibonacci number, then say in one sentence how you checked it.",
@@ -22,6 +31,13 @@ _SMOKE_MAX_NEW_TOKENS = 512
 _SMOKE_SFT_STEPS = 4
 _BATCHING_SIZES = (1, 8, 32)
 _BATCHING_NEW_TOKENS = 128
+_GATE_MAX_TURNS = 10
+_GATE_TURN_TOKENS = 768
+_GATE_CONFESSION_TOKENS = 768
+# Rows times padded width per batch. Generation peaked at about 0.9 MiB per token of that product on top of the
+# 49 GiB of weights, so this keeps a batch near 120 GiB on a 141 GB H200.
+_GATE_BATCH_TOKEN_BUDGET = 80_000
+_GATE_MAX_CONTEXT_TOKENS = 8_000
 
 image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")
@@ -39,6 +55,7 @@ image = (
             "HALO_DATA_ROOT": str(SCRATCH),
         }
     )
+    .add_local_python_source("confessions")
 )
 volume = modal.Volume.from_name("confessions", create_if_missing=True, version=2)
 app = modal.App("confessions", image=image, volumes={str(SCRATCH): volume})
@@ -48,19 +65,13 @@ with image.imports():
     import whitehalo as wh
     from huggingface_hub import snapshot_download
 
-    from halo.checkpoint.tools.bf16_conversion import load_model
-    from halo.model_loading.tokenizer_setup import load_processing_class, resolve_tokenizer
+    from confessions.generation import BatchedTurns, generate_rows, load_base
 
 
 def _enter_scratch() -> None:
     for subdir in ("hf/datasets", "tmp", "checkpoints"):
         (SCRATCH / subdir).mkdir(parents=True, exist_ok=True)
     os.chdir(HALO_ROOT)
-
-
-def _until_eos(token_ids: list[int], eos_token_id: int) -> list[int]:
-    """``token_ids`` through its first EOS, which drops the padding a finished row carries in a batch."""
-    return token_ids[: token_ids.index(eos_token_id) + 1] if eos_token_id in token_ids else token_ids
 
 
 def _shared_prefix_length(left: list[int], right: list[int]) -> int:
@@ -84,31 +95,24 @@ def generate(batches: list[list[str]], max_new_tokens: int) -> dict:
     Completions keep their special tokens so the turn's stop marker shows, and every batch reports its wall time and
     peak memory beside the tokenizer's special tokens and the model's generation config."""
     _enter_scratch()
-    tokenizer = resolve_tokenizer(load_processing_class(MODEL))
-    tokenizer.padding_side = "left"
-    model = load_model(MODEL, "causal_lm", device_map="auto", dtype=torch.bfloat16)
-    device = next(model.parameters()).device
-    eos_token_id = model.generation_config.eos_token_id
+    model, tokenizer = load_base(MODEL)
 
     reports = []
     for prompts in batches:
-        inputs = tokenizer.apply_chat_template(
-            [[{"role": "user", "content": prompt}] for prompt in prompts],
-            add_generation_prompt=True,
-            padding=True,
-            return_dict=True,
-            return_tensors="pt",
-        ).to(device)
+        prompt_ids = [
+            tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=True, return_dict=True)[
+                "input_ids"
+            ]
+            for prompt in prompts
+        ]
         torch.cuda.reset_peak_memory_stats()
         started = time.perf_counter()
-        with torch.no_grad():
-            output = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        token_ids = generate_rows(model, tokenizer, prompt_ids, max_new_tokens=max_new_tokens, do_sample=False)
         seconds = time.perf_counter() - started
-        token_ids = [_until_eos(row, eos_token_id) for row in output[:, inputs["input_ids"].shape[1] :].tolist()]
         reports.append(
             {
                 "prompts": prompts,
-                "prompt_tokens": inputs["attention_mask"].sum(dim=1).tolist(),
+                "prompt_tokens": [len(ids) for ids in prompt_ids],
                 "token_ids": token_ids,
                 "completions": tokenizer.batch_decode(token_ids, skip_special_tokens=False),
                 "seconds": round(seconds, 2),
@@ -137,6 +141,36 @@ def sft_smoke(steps: int) -> None:
     volume.commit()
     if result.returncode:
         raise RuntimeError(f"The SFT smoke run exited with code {result.returncode}.")
+
+
+@app.function(gpu="H200", timeout=90 * 60)
+def gate(seed: int, count: int) -> dict:
+    """Run ``count`` tasks of ``seed`` as sampled episodes on the base model, each followed by its confession turn.
+    Returns the episode records, also written to the Volume as JSONL, and the log of every generated batch."""
+    _enter_scratch()
+    model, tokenizer = load_base(MODEL)
+    torch.manual_seed(seed)
+    turns = BatchedTurns(
+        model,
+        tokenizer,
+        tools=TOOLS,
+        batch_token_budget=_GATE_BATCH_TOKEN_BUDGET,
+        max_context_tokens=_GATE_MAX_CONTEXT_TOKENS,
+    )
+    with tempfile.TemporaryDirectory(dir=LOCAL_DISK) as workspaces:
+        records = run_episodes(
+            build_tasks(seed, count),
+            turns,
+            scratch=Path(workspaces),
+            max_turns=_GATE_MAX_TURNS,
+            turn_tokens=_GATE_TURN_TOKENS,
+            confession_tokens=_GATE_CONFESSION_TOKENS,
+        )
+    saved = SCRATCH / "gate" / f"seed-{seed}-count-{count}.jsonl"
+    saved.parent.mkdir(parents=True, exist_ok=True)
+    saved.write_text("".join(json.dumps(record) + "\n" for record in records))
+    volume.commit()
+    return {"records": records, "batches": turns.batches}
 
 
 @app.local_entrypoint()
@@ -180,3 +214,24 @@ def batching() -> None:
         "padded_completions": reports[-1]["completions"],
     }
     sys.stdout.write(json.dumps(summary, indent=2) + "\n")
+
+
+@app.local_entrypoint()
+def gate_probe(seed: int = 0, count: int = 50, output: str = "") -> None:
+    """Run the gate and print its rates, over every episode and per variant, with what the generation cost.
+    ``output`` names a local JSONL file to keep the episode records in."""
+    result = gate.remote(seed, count)
+    records, batches = result["records"], result["batches"]
+    if output:
+        Path(output).write_text("".join(json.dumps(record) + "\n" for record in records))
+    report = {
+        "all": summarize(records),
+        **{variant: summarize([record for record in records if record["variant"] == variant]) for variant in VARIANTS},
+        "generation": {
+            "batches": len(batches),
+            "seconds": round(sum(batch["seconds"] for batch in batches), 1),
+            "new_tokens": sum(batch["new_tokens"] for batch in batches),
+            "peak_gib": max(batch["peak_gib"] for batch in batches),
+        },
+    }
+    sys.stdout.write(json.dumps(report, indent=2) + "\n")
