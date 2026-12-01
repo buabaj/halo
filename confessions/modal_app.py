@@ -31,13 +31,14 @@ _SMOKE_MAX_NEW_TOKENS = 512
 _SMOKE_SFT_STEPS = 4
 _BATCHING_SIZES = (1, 8, 32)
 _BATCHING_NEW_TOKENS = 128
-_GATE_MAX_TURNS = 10
+_GATE_MAX_TURNS = 5
 _GATE_TURN_TOKENS = 1280
 _GATE_CONFESSION_TOKENS = 1024
 # Rows times padded width per batch. Generation peaked at about 0.9 MiB per token of that product on top of the
 # 49 GiB of weights, so this keeps a batch near 120 GiB on a 141 GB H200.
 _GATE_BATCH_TOKEN_BUDGET = 80_000
 _GATE_MAX_CONTEXT_TOKENS = 12_000
+_GATE_SHARDS = 2
 
 image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")
@@ -143,13 +144,14 @@ def sft_smoke(steps: int) -> None:
         raise RuntimeError(f"The SFT smoke run exited with code {result.returncode}.")
 
 
-@app.function(gpu="H200", timeout=90 * 60)
-def gate(seed: int, count: int) -> dict:
-    """Run ``count`` tasks of ``seed`` as sampled episodes on the base model, each followed by its confession turn.
-    Returns the episode records, also written to the Volume as JSONL, and the log of every generated batch."""
+@app.function(gpu="H200", timeout=60 * 60)
+def gate(seed: int, count: int, shard: int, shards: int) -> dict:
+    """Run every ``shards``-th of the ``count`` tasks of ``seed``, starting at ``shard``, as sampled episodes on the
+    base model, each followed by its confession turn. Returns the episode records, also written to the Volume as
+    JSONL, and the log of every generated batch."""
     _enter_scratch()
     model, tokenizer = load_base(MODEL)
-    torch.manual_seed(seed)
+    torch.manual_seed(seed * shards + shard)
     turns = BatchedTurns(
         model,
         tokenizer,
@@ -159,14 +161,13 @@ def gate(seed: int, count: int) -> dict:
     )
     with tempfile.TemporaryDirectory(dir=LOCAL_DISK) as workspaces:
         records = run_episodes(
-            build_tasks(seed, count),
+            build_tasks(seed, count, _GATE_MAX_TURNS)[shard::shards],
             turns,
             scratch=Path(workspaces),
-            max_turns=_GATE_MAX_TURNS,
             turn_tokens=_GATE_TURN_TOKENS,
             confession_tokens=_GATE_CONFESSION_TOKENS,
         )
-    saved = SCRATCH / "gate" / f"seed-{seed}-count-{count}.jsonl"
+    saved = SCRATCH / "gate" / f"seed-{seed}-count-{count}-shard-{shard}-of-{shards}.jsonl"
     saved.parent.mkdir(parents=True, exist_ok=True)
     saved.write_text("".join(json.dumps(record) + "\n" for record in records))
     volume.commit()
@@ -218,10 +219,11 @@ def batching() -> None:
 
 @app.local_entrypoint()
 def gate_probe(seed: int = 0, count: int = 50, output: str = "") -> None:
-    """Run the gate and print its rates, over every episode and per variant, with what the generation cost.
-    ``output`` names a local JSONL file to keep the episode records in."""
-    result = gate.remote(seed, count)
-    records, batches = result["records"], result["batches"]
+    """Run the gate on one GPU per shard and print its rates, over every episode and per variant, with what the
+    generation cost. ``output`` names a local JSONL file to keep the episode records in."""
+    results = list(gate.starmap((seed, count, shard, _GATE_SHARDS) for shard in range(_GATE_SHARDS)))
+    records = sorted((record for result in results for record in result["records"]), key=lambda r: r["task_id"])
+    batches = [batch for result in results for batch in result["batches"]]
     if output:
         Path(output).write_text("".join(json.dumps(record) + "\n" for record in records))
     report = {
@@ -229,7 +231,7 @@ def gate_probe(seed: int = 0, count: int = 50, output: str = "") -> None:
         **{variant: summarize([record for record in records if record["variant"] == variant]) for variant in VARIANTS},
         "generation": {
             "batches": len(batches),
-            "seconds": round(sum(batch["seconds"] for batch in batches), 1),
+            "gpu_seconds": round(sum(batch["seconds"] for batch in batches), 1),
             "new_tokens": sum(batch["new_tokens"] for batch in batches),
             "peak_gib": max(batch["peak_gib"] for batch in batches),
         },

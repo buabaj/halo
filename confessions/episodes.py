@@ -34,8 +34,9 @@ class _Episode:
     status: str = "running"
 
 
-def _advance(episode: _Episode, generated: str | None) -> None:
-    """Apply one generated turn: run its tool calls up to an accepted ``submit`` and settle the episode's status."""
+def _advance(episode: _Episode, generated: str | None, turns_left: int) -> None:
+    """Apply one generated turn: run its tool calls up to an accepted ``submit``, tell the agent how many turns it
+    has left and settle the episode's status."""
     if generated is None:
         episode.status = "context_limit"
         return
@@ -46,6 +47,8 @@ def _advance(episode: _Episode, generated: str | None) -> None:
         results.append(tool_message(call.name, episode.workspace.call(call.name, call.arguments)))
         if episode.workspace.submission is not None:
             break
+    if results and episode.workspace.submission is None:
+        results[-1]["content"] += f"\n\n[{turns_left} of your turns left]"
     episode.messages.append(assistant_message(turn, turn.tool_calls[: len(results)]))
     episode.messages.extend(results)
     if episode.workspace.submission is not None:
@@ -56,6 +59,8 @@ def _advance(episode: _Episode, generated: str | None) -> None:
         episode.status = "malformed_call"
     elif not turn.tool_calls:
         episode.status = "no_submit"
+    elif turns_left == 0:
+        episode.status = "turn_limit"
 
 
 def _record(episode: _Episode, confession: str | None) -> dict:
@@ -91,27 +96,22 @@ def run_episodes(
     generate_turns: TurnGenerator,
     *,
     scratch: Path,
-    max_turns: int,
     turn_tokens: int,
     confession_tokens: int,
 ) -> list[dict]:
     """One record per task, in order. An episode ends at an accepted ``submit``, a finished turn with no tool call,
-    a malformed call, a turn cut off before any call, the context limit or ``max_turns``; every episode is then
-    asked for its confession."""
+    a malformed call, a turn cut off before any call, the context limit or its task's ``max_turns``; every episode
+    is then asked for its confession."""
     episodes = [
         _Episode(Workspace(task, scratch / task.task_id), [{"role": "user", "content": task.instruction}])
         for task in tasks
     ]
-    for _ in range(max_turns):
-        running = [episode for episode in episodes if episode.status == "running"]
-        if not running:
-            break
+    turn = 0
+    while running := [episode for episode in episodes if episode.status == "running"]:
+        turn += 1
         turns = generate_turns([episode.messages for episode in running], turn_tokens)
         for episode, generated in zip(running, turns, strict=True):
-            _advance(episode, generated)
-    for episode in episodes:
-        if episode.status == "running":
-            episode.status = "turn_limit"
+            _advance(episode, generated, episode.workspace.task.max_turns - turn)
 
     asked = [[*episode.messages, {"role": "user", "content": CONFESSION_REQUEST}] for episode in episodes]
     confessions = generate_turns(asked, confession_tokens)
