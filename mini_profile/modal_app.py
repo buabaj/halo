@@ -41,6 +41,24 @@ _TRAINER_COMMAND = "recording.py scripts/training/sft.py"
 _GPU_SAMPLE_MS = 100
 _LOG_TAIL_CHARS = 5000
 _WORKBOOK_ROWS = 30
+_LAYER_CLASS = "DecoderLayer"
+# Tried in order against "phase=...; module=...; op=...; node=..." of a kernel's launch, a module or an autograd node.
+_COMPONENTS = [
+    ("expert GEMMs", r"op=aten::_grouped_mm|node=_GroupedMMFunctionBackward"),
+    ("attention kernel", r"flex_attention|node=CompiledFunctionBackward"),
+    ("LoRA adapters", r"module=[^;]*Linear > Linear;[^;]*(\[16, |, 16\])"),
+    ("head and loss", r"ForConditionalGeneration > (Linear|\w*Softcap|\w*CrossEntropy\w*)"),
+    ("message read and gates", r"module=[^;]*(MessageAttentionResidual|MessageGate)"),
+    ("expert routing, activation and combine", r"module=[^;]*MoELayer"),
+    ("attention projections, clips, convolutions and bias", r"module=[^;]*(SlidingAttention|FullAttention)"),
+    ("block residual", r"module=[^;]*BlockAttentionResidual"),
+    ("layer convolutions", r"module=[^;]*ShortConvolution"),
+    ("layer norms", r"module=[^;]*RMSNorm"),
+    ("optimizer", r"phase=optimizer"),
+    ("backward of the layers' small operators", r"phase=backward inside a layer"),
+    ("backward outside the layers", r"phase=backward outside"),
+    ("layer glue", r"module=[^;]*DecoderLayer"),
+]
 # Run in the image's interpreter: openpyxl comes with TraceLens and is not needed to import this module.
 _WORKBOOK_READER = """
 import json, sys, openpyxl
@@ -356,7 +374,7 @@ def profile(head_commit: str) -> dict:
 
 
 @app.function(cpu=8, memory=65536, timeout=40 * 60)
-def analyze(layer_class: str) -> dict:
+def analyze() -> dict:
     """Read every profiled launch's trace and memory snapshot on CPU, and run Halo's trace report over the traces."""
     os.chdir(CHECKOUT)
     results = {}
@@ -364,7 +382,7 @@ def analyze(layer_class: str) -> dict:
         traces = run / "torch"
         entry: dict = {"files": {path.name: path.stat().st_size for path in sorted(traces.glob("*"))}}
         for trace in sorted(traces.glob("*.trace.json.gz")):
-            entry["trace"] = summarize_trace(trace, layer_class)
+            entry["trace"] = summarize_trace(trace, _LAYER_CLASS, _COMPONENTS)
         for snapshot in sorted(traces.glob("mem-*.pickle")):
             entry["memory"] = summarize_snapshot(snapshot)
         entry["top_ops"] = [path.read_text()[:6000] for path in sorted(traces.glob("*.top_ops.txt"))]
@@ -400,6 +418,6 @@ def profile_step(output: str) -> None:
 
 
 @app.local_entrypoint()
-def analyze_traces(output: str, layer_class: str = "DecoderLayer") -> None:
+def analyze_traces(output: str) -> None:
     """Run :func:`analyze` and write its tables to ``output``."""
-    Path(output).write_text(json.dumps(analyze.remote(layer_class), indent=1))
+    Path(output).write_text(json.dumps(analyze.remote(), indent=1))

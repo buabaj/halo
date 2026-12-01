@@ -10,6 +10,11 @@ from mini_profile.trace_analysis import summarize_trace
 
 _MAIN, _ENGINE = 1, 2
 _CHECKPOINT = "autograd::engine::evaluate_function: CheckpointFunctionBackward"
+_COMPONENTS = [
+    ("matmul backward", "node=MmBackward0"),
+    ("attention", "module=[^;]*Attention"),
+    ("stepping", "phase=optimizer"),
+]
 
 
 def _event(category, name, start, duration, tid=_MAIN, **args):
@@ -59,7 +64,7 @@ def _write_trace(path):
 def test_a_step_splits_into_phases_that_add_up_and_gpu_time_follows_its_launch(tmp_path):
     trace = tmp_path / "trace.json.gz"
     _write_trace(trace)
-    summary = summarize_trace(trace, layer_class="DecoderLayer")
+    summary = summarize_trace(trace, layer_class="DecoderLayer", components=_COMPONENTS)
     (step,) = summary["steps"]
     assert step["host_wall_ms_by_phase"] == {
         "backward inside a layer": 0.2,
@@ -86,20 +91,26 @@ def test_a_step_splits_into_phases_that_add_up_and_gpu_time_follows_its_launch(t
 def test_tables_name_the_module_path_from_the_layer_and_count_recompute_calls(tmp_path):
     trace = tmp_path / "trace.json.gz"
     _write_trace(trace)
-    summary = summarize_trace(trace, layer_class="DecoderLayer")
+    summary = summarize_trace(trace, layer_class="DecoderLayer", components=_COMPONENTS)
     modules = {row["name"]: row for row in summary["modules_by_gpu"]}
     attention = modules["DecoderLayer > Attention"]
-    assert (attention["gpu_ms"], attention["calls"], attention["recompute_calls"]) == (0.2, 2.0, 1.0)
-    assert attention["host_self_ms"] == 0.2
-    assert modules["DecoderLayer"]["host_self_ms"] == 0.2
+    assert (attention["gpu_ms"], attention["calls"], attention["recompute_calls"]) == (0.16, 2.0, 1.0)
+    assert attention["host_self_ms"] == 0.16
+    assert modules["DecoderLayer"]["host_self_ms"] == 0.18
     assert {row["name"]: row["gpu_ms"] for row in summary["autograd_nodes_by_gpu"]} == {
         "MmBackward0": 0.1,
-        "CheckpointFunctionBackward": 0.0,
-        "AddBackward0": 0.0,
+        "CheckpointFunctionBackward": 0.04,
+        "AddBackward0": 0.01,
     }
-    assert summary["operators_by_gpu"][0] == {"name": "aten::mm [[4, 8], [8, 16]]", "gpu_ms": 0.1, "launches": 1.0}
-    assert summary["kernels_by_gpu"][0] == {"name": "gemm", "gpu_ms": 0.3, "calls": 4.0}
+    assert summary["operators_by_gpu"][0] == {"name": "aten::mm [[4, 8], [8, 16]]", "gpu_ms": 0.12, "launches": 1.0}
+    assert summary["kernels_by_gpu"][0] == {"name": "gemm", "gpu_ms": 0.27, "calls": 4.0}
     assert summary["syncs_by_module"][0]["name"] == "cudaStreamSynchronize in DecoderLayer > Attention"
+    assert {row["name"]: (row.get("gpu_ms", 0.0), row.get("host_self_ms", 0.0)) for row in summary["components"]} == {
+        "attention": (0.16, 0.16),
+        "matmul backward": (0.1, 0.2),
+        "other": (0.01, 0.33),
+        "stepping": (0.03, 0.0),
+    }
 
 
 def test_a_snapshot_reports_what_is_live_at_the_peak_by_owner(tmp_path):

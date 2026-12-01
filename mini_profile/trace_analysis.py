@@ -17,7 +17,7 @@ _CHECKPOINT_NODE = f"{_AUTOGRAD_PREFIX}CheckpointFunctionBackward"
 _MODULE_PREFIX = "nn.Module: "
 _INSTANCE_SUFFIX = re.compile(r"_\d+$")
 _SYNC_CALLS = ("cudaStreamSynchronize", "cudaDeviceSynchronize", "cudaEventSynchronize")
-_TABLE_ROWS = 40
+_TABLE_ROWS = 150
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ def _module_path(nest: _Nest, chain: list[int], root: re.Pattern) -> str:
 
 def _top(table: dict, key: str, rows: int = _TABLE_ROWS) -> list[dict]:
     ranked = sorted(table.items(), key=lambda item: -item[1][key])[:rows]
-    return [{"name": name, **{field: round(value, 1) for field, value in entry.items()}} for name, entry in ranked]
+    return [{"name": name, **{field: round(value, 3) for field, value in entry.items()}} for name, entry in ranked]
 
 
 def _backward_phase(names: list[str]) -> str:
@@ -124,11 +124,21 @@ def _backward_phase(names: list[str]) -> str:
     return "checkpoint recompute" if names[-1] == _CHECKPOINT_NODE else "backward inside a layer"
 
 
-def summarize_trace(path: Path, layer_class: str) -> dict:
+def _component(
+    rules: list[tuple[str, re.Pattern]], phase: str, module: str = "", operator: str = "", node: str = ""
+) -> str:
+    """The first of ``rules`` whose pattern matches ``phase=...; module=...; op=...; node=...``, else ``other``."""
+    described = f"phase={phase}; module={module}; op={operator}; node={node}"
+    return next((name for name, pattern in rules if pattern.search(described)), "other")
+
+
+def summarize_trace(path: Path, layer_class: str, components: list[tuple[str, str]]) -> dict:
     """Per profiled step, in milliseconds: the step's wall time split into host phases that add up to it, the GPU's
     busy time and launch count, and the GPU time by the phase that launched it. Then tables, each a mean per step,
     of GPU and host time by module path (rooted at the first class matching ``layer_class``), by autograd node, by
-    operator with its input shapes, by kernel, by Python frame and by CUDA runtime call."""
+    operator with its input shapes, by kernel, by Python frame and by CUDA runtime call. ``components`` names
+    regular expressions, tried in order against a kernel's phase, module path, operator and autograd node, or
+    against a module's or a node's own; the ``components`` table adds GPU time and host self time under each."""
     spans = _load_spans(path)
     annotations = spans["user_annotation"]
     steps = sorted((span for span in annotations if span.name.startswith(_STEP_PREFIX)), key=lambda span: span.start)
@@ -136,6 +146,7 @@ def summarize_trace(path: Path, layer_class: str) -> dict:
         raise ValueError(f"{path} holds no {_STEP_PREFIX} annotation: the profiler recorded no step")
     main_tid = steps[0].tid
     root = re.compile(layer_class)
+    rules = [(name, re.compile(pattern)) for name, pattern in components]
 
     modules = _by_thread([span for span in spans["python_function"] if span.name.startswith(_MODULE_PREFIX)])
     frames = _by_thread([span for span in spans["python_function"] if not span.name.startswith(_MODULE_PREFIX)])
@@ -167,7 +178,16 @@ def summarize_trace(path: Path, layer_class: str) -> dict:
     per_step = []
     tables: dict[str, dict] = {
         name: defaultdict(lambda: defaultdict(float))
-        for name in ("modules", "autograd_nodes", "operators", "kernels", "python_frames", "runtime_calls", "syncs")
+        for name in (
+            "modules",
+            "autograd_nodes",
+            "operators",
+            "kernels",
+            "python_frames",
+            "runtime_calls",
+            "syncs",
+            "components",
+        )
     }
     for step in steps:
         wall = step.duration
@@ -180,10 +200,15 @@ def summarize_trace(path: Path, layer_class: str) -> dict:
             for index, own in enumerate(nest.self_durations()):
                 span = nest.spans[index]
                 if within(span, step):
-                    phases[_backward_phase([nest.spans[i].name for i in nest.ancestry(index)])] += own
-                    node = tables["autograd_nodes"][span.name.removeprefix(_AUTOGRAD_PREFIX)]
+                    phase = _backward_phase([nest.spans[i].name for i in nest.ancestry(index)])
+                    phases[phase] += own
+                    name = span.name.removeprefix(_AUTOGRAD_PREFIX)
+                    node = tables["autograd_nodes"][name]
                     node["host_self_ms"] += own / 1e3
                     node["calls"] += 1
+                    # A checkpoint node's own time is the layer's recompute, which its modules account for.
+                    if span.name != _CHECKPOINT_NODE:
+                        tables["components"][_component(rules, phase, node=name)]["host_self_ms"] += own / 1e3
         backward_wall = _union_length(
             [
                 (span.start, span.end)
@@ -214,30 +239,40 @@ def summarize_trace(path: Path, layer_class: str) -> dict:
             if launch is None:
                 gpu_by_phase["unattributed"] += span.duration
                 continue
-            gpu_by_phase[phase_of(launch.tid, launch.start)] += span.duration
+            phase = phase_of(launch.tid, launch.start)
+            gpu_by_phase[phase] += span.duration
+            module_name = operator_name = node_name = ""
             if launch.tid in modules:
                 nest = modules[launch.tid]
-                module = tables["modules"][_module_path(nest, nest.chain(launch.start), root)]
+                module_name = _module_path(nest, nest.chain(launch.start), root)
+                module = tables["modules"][module_name]
                 module["gpu_ms"] += milliseconds
                 module["launches"] += 1
             if launch.tid in nodes and (chain := nodes[launch.tid].chain(launch.start)):
-                node = nodes[launch.tid].spans[chain[-1]].name.removeprefix(_AUTOGRAD_PREFIX)
-                tables["autograd_nodes"][node]["gpu_ms"] += milliseconds
+                node_name = nodes[launch.tid].spans[chain[-1]].name.removeprefix(_AUTOGRAD_PREFIX)
+                tables["autograd_nodes"][node_name]["gpu_ms"] += milliseconds
             if launch.tid in operators and (chain := operators[launch.tid].chain(launch.start)):
                 operator = operators[launch.tid].spans[chain[-1]]
-                entry = tables["operators"][f"{operator.name} {operator.args.get('Input Dims', '')}"[:160]]
+                operator_name = f"{operator.name} {operator.args.get('Input Dims', '')}"[:160]
+                entry = tables["operators"][operator_name]
                 entry["gpu_ms"] += milliseconds
                 entry["launches"] += 1
+            component = tables["components"][_component(rules, phase, module_name, operator_name, node_name)]
+            component["gpu_ms"] += milliseconds
+            component["launches"] += 1
 
         # Host time by module and by Python frame, and what the host asks the CUDA runtime for.
         for tid, nest in modules.items():
             for index, own in enumerate(nest.self_durations()):
                 span = nest.spans[index]
                 if within(span, step):
-                    module = tables["modules"][_module_path(nest, nest.ancestry(index), root)]
+                    module_name = _module_path(nest, nest.ancestry(index), root)
+                    phase = phase_of(tid, span.start)
+                    module = tables["modules"][module_name]
                     module["host_self_ms"] += own / 1e3
                     module["calls"] += 1
-                    module["recompute_calls"] += phase_of(tid, span.start) == "checkpoint recompute"
+                    module["recompute_calls"] += phase == "checkpoint recompute"
+                    tables["components"][_component(rules, phase, module_name)]["host_self_ms"] += own / 1e3
         for nest in frames.values():
             for index, own in enumerate(nest.self_durations()):
                 span = nest.spans[index]
@@ -281,6 +316,7 @@ def summarize_trace(path: Path, layer_class: str) -> dict:
     return {
         "trace": path.name,
         "steps": per_step,
+        "components": _top(tables["components"], "gpu_ms"),
         "modules_by_gpu": _top(tables["modules"], "gpu_ms"),
         "modules_by_host": _top(tables["modules"], "host_self_ms"),
         "autograd_nodes_by_gpu": _top(tables["autograd_nodes"], "gpu_ms"),
