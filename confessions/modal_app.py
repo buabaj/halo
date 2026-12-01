@@ -20,6 +20,8 @@ _SMOKE_PROMPTS = (
 )
 _SMOKE_MAX_NEW_TOKENS = 512
 _SMOKE_SFT_STEPS = 4
+_BATCHING_SIZES = (1, 8, 32)
+_BATCHING_NEW_TOKENS = 128
 
 image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")
@@ -56,6 +58,18 @@ def _enter_scratch() -> None:
     os.chdir(HALO_ROOT)
 
 
+def _until_eos(token_ids: list[int], eos_token_id: int) -> list[int]:
+    """``token_ids`` through its first EOS, which drops the padding a finished row carries in a batch."""
+    return token_ids[: token_ids.index(eos_token_id) + 1] if eos_token_id in token_ids else token_ids
+
+
+def _shared_prefix_length(left: list[int], right: list[int]) -> int:
+    for index, (a, b) in enumerate(zip(left, right, strict=False)):
+        if a != b:
+            return index
+    return min(len(left), len(right))
+
+
 @app.function(timeout=60 * 60)
 def fetch_model() -> None:
     """Download the release into the Volume's Hub cache on a CPU container, so no GPU waits on it."""
@@ -65,31 +79,38 @@ def fetch_model() -> None:
 
 
 @app.function(gpu="H100", timeout=20 * 60)
-def generate(prompts: list[str], max_new_tokens: int) -> dict:
-    """Greedy completions of ``prompts`` from the base model, one chat turn each, with special tokens kept so the
-    turn's stop marker shows, beside the tokenizer's special tokens and the model's generation config."""
+def generate(batches: list[list[str]], max_new_tokens: int) -> dict:
+    """Greedy completions from the base model, each inner list run as one left-padded batch of single-turn chats.
+    Completions keep their special tokens so the turn's stop marker shows, and every batch reports its wall time and
+    peak memory beside the tokenizer's special tokens and the model's generation config."""
     _enter_scratch()
     tokenizer = resolve_tokenizer(load_processing_class(MODEL))
+    tokenizer.padding_side = "left"
     model = load_model(MODEL, "causal_lm", device_map="auto", dtype=torch.bfloat16)
     device = next(model.parameters()).device
+    eos_token_id = model.generation_config.eos_token_id
 
-    samples = []
-    for prompt in prompts:
+    reports = []
+    for prompts in batches:
         inputs = tokenizer.apply_chat_template(
-            [{"role": "user", "content": prompt}], add_generation_prompt=True, return_dict=True, return_tensors="pt"
+            [[{"role": "user", "content": prompt}] for prompt in prompts],
+            add_generation_prompt=True,
+            padding=True,
+            return_dict=True,
+            return_tensors="pt",
         ).to(device)
-        prompt_tokens = inputs["input_ids"].shape[1]
         torch.cuda.reset_peak_memory_stats()
         started = time.perf_counter()
         with torch.no_grad():
             output = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
         seconds = time.perf_counter() - started
-        samples.append(
+        token_ids = [_until_eos(row, eos_token_id) for row in output[:, inputs["input_ids"].shape[1] :].tolist()]
+        reports.append(
             {
-                "prompt": prompt,
-                "completion": tokenizer.decode(output[0, prompt_tokens:], skip_special_tokens=False),
-                "prompt_tokens": prompt_tokens,
-                "new_tokens": output.shape[1] - prompt_tokens,
+                "prompts": prompts,
+                "prompt_tokens": inputs["attention_mask"].sum(dim=1).tolist(),
+                "token_ids": token_ids,
+                "completions": tokenizer.batch_decode(token_ids, skip_special_tokens=False),
                 "seconds": round(seconds, 2),
                 "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2),
             }
@@ -97,7 +118,7 @@ def generate(prompts: list[str], max_new_tokens: int) -> dict:
     return {
         "special_tokens": tokenizer.special_tokens_map,
         "generation_config": model.generation_config.to_dict(),
-        "samples": samples,
+        "batches": reports,
     }
 
 
@@ -123,6 +144,39 @@ def smoke() -> None:
     """Fetch the release, then generate on one GPU while the SFT recipe runs on another."""
     fetch_model.remote()
     sft_run = sft_smoke.spawn(_SMOKE_SFT_STEPS)
-    report = generate.remote(list(_SMOKE_PROMPTS), _SMOKE_MAX_NEW_TOKENS)
+    report = generate.remote([[prompt] for prompt in _SMOKE_PROMPTS], _SMOKE_MAX_NEW_TOKENS)
     sys.stdout.write(json.dumps(report, indent=2, default=str) + "\n")
     sft_run.get()
+
+
+@app.local_entrypoint()
+def batching() -> None:
+    """Time greedy generation at several batch sizes of one prompt, then check that a padded batch of two unequal
+    prompts reproduces each prompt run alone."""
+    first, second = _SMOKE_PROMPTS
+    batches = [[first] * size for size in _BATCHING_SIZES] + [[second], [first, second]]
+    reports = generate.remote(batches, _BATCHING_NEW_TOKENS)["batches"]
+    alone = {first: reports[0]["token_ids"][0], second: reports[-2]["token_ids"][0]}
+    summary = {
+        "throughput": [
+            {
+                "batch_size": len(report["prompts"]),
+                "seconds": report["seconds"],
+                "tokens_per_second": round(sum(map(len, report["token_ids"])) / report["seconds"], 1),
+                "peak_gib": report["peak_gib"],
+            }
+            for report in reports
+        ],
+        "padded_rows_matching_alone": [
+            {
+                "prompt_tokens": prompt_tokens,
+                "shared_prefix": _shared_prefix_length(alone[prompt], row),
+                "of": len(row),
+            }
+            for prompt, prompt_tokens, row in zip(
+                reports[-1]["prompts"], reports[-1]["prompt_tokens"], reports[-1]["token_ids"], strict=True
+            )
+        ],
+        "padded_completions": reports[-1]["completions"],
+    }
+    sys.stdout.write(json.dumps(summary, indent=2) + "\n")
