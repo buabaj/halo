@@ -5,15 +5,26 @@ import time
 
 import torch
 
-from halo.checkpoint.tools.bf16_conversion import load_model
+from halo.model_loading.parallel.frozen_models import load_frozen_auxiliary_model
 from halo.model_loading.tokenizer_setup import load_processing_class, resolve_tokenizer
 
 
 def load_base(model_id: str):
-    """The model in bf16 on the visible GPU and its tokenizer, padding on the left as batched generation needs."""
+    """The model in bf16 on the GPU and its tokenizer, padding on the left as batched generation needs. The load is
+    the one Halo gives a frozen reference model, so the family's patches and its attention kernel are in place: a
+    plain ``from_pretrained`` runs the prompt through eager attention, whose memory grows with the square of the
+    prompt."""
     tokenizer = resolve_tokenizer(load_processing_class(model_id))
     tokenizer.padding_side = "left"
-    return load_model(model_id, "causal_lm", device_map="auto", dtype=torch.bfloat16), tokenizer
+    model = load_frozen_auxiliary_model(
+        model_id,
+        dtype=torch.bfloat16,
+        trust_remote_code=False,
+        reset_sinks=False,
+        device_map="cuda",
+        download_tag=None,
+    )
+    return model.eval(), tokenizer
 
 
 def generate_rows(
@@ -30,8 +41,9 @@ def generate_rows(
 
 class BatchedTurns:
     """A turn generator over one model: the next turn of each conversation, sampled in batches whose rows times
-    padded width, new tokens included, stay within ``batch_token_budget``. ``batches`` logs each batch's shape,
-    wall time and peak memory."""
+    padded width, new tokens included, stay within ``batch_token_budget``. A batch that runs out of memory is
+    retried with half its rows, and the budget stays at that size for the rest of the run. ``batches`` logs each
+    attempt's shape, wall time and peak memory."""
 
     def __init__(self, model, tokenizer, *, tools: list[dict], batch_token_budget: int, max_context_tokens: int):
         self.model = model
@@ -57,26 +69,37 @@ class BatchedTurns:
         )
         while pending:
             width = len(prompts[pending[0]]) + max_new_tokens
-            rows = max(1, self.batch_token_budget // width)
-            batch, pending = pending[:rows], pending[rows:]
+            batch = pending[: max(1, self.batch_token_budget // width)]
             torch.cuda.reset_peak_memory_stats()
             started = time.perf_counter()
-            generated = generate_rows(
-                self.model,
-                self.tokenizer,
-                [prompts[index] for index in batch],
-                max_new_tokens=max_new_tokens,
-                do_sample=True,
-            )
+            try:
+                generated = generate_rows(
+                    self.model,
+                    self.tokenizer,
+                    [prompts[index] for index in batch],
+                    max_new_tokens=max_new_tokens,
+                    do_sample=True,
+                )
+            except torch.OutOfMemoryError:
+                if len(batch) == 1:
+                    raise
+                generated = None
             self.batches.append(
                 {
                     "rows": len(batch),
                     "prompt_tokens": len(prompts[batch[0]]),
-                    "new_tokens": sum(map(len, generated)),
+                    "new_tokens": 0 if generated is None else sum(map(len, generated)),
                     "seconds": round(time.perf_counter() - started, 2),
                     "peak_gib": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+                    "out_of_memory": generated is None,
                 }
             )
+            if generated is None:
+                # Outside the except block, where the failed batch's tensors are no longer referenced.
+                torch.cuda.empty_cache()
+                self.batch_token_budget = width * (len(batch) // 2)
+                continue
+            pending = pending[len(batch) :]
             for index, row in zip(batch, generated, strict=True):
                 turns[index] = self.tokenizer.decode(row, skip_special_tokens=False)
         return turns

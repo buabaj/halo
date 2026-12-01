@@ -34,8 +34,7 @@ _BATCHING_NEW_TOKENS = 128
 _GATE_MAX_TURNS = 5
 _GATE_TURN_TOKENS = 1280
 _GATE_CONFESSION_TOKENS = 1024
-# Rows times padded width per batch. Generation peaked at about 0.9 MiB per token of that product on top of the
-# 49 GiB of weights, so this keeps a batch near 120 GiB on a 141 GB H200.
+# Rows times padded width per batch, as a starting point: a batch that runs out of memory lowers it.
 _GATE_BATCH_TOKEN_BUDGET = 80_000
 _GATE_MAX_CONTEXT_TOKENS = 12_000
 _GATE_SHARDS = 2
@@ -234,6 +233,7 @@ def gate_probe(seed: int = 0, count: int = 50, output: str = "") -> None:
             "gpu_seconds": round(sum(batch["seconds"] for batch in batches), 1),
             "new_tokens": sum(batch["new_tokens"] for batch in batches),
             "peak_gib": max(batch["peak_gib"] for batch in batches),
+            "out_of_memory_batches": sum(batch["out_of_memory"] for batch in batches),
         },
     }
     sys.stdout.write(json.dumps(report, indent=2) + "\n")
