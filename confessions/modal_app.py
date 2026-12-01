@@ -32,12 +32,12 @@ _SMOKE_SFT_STEPS = 4
 _BATCHING_SIZES = (1, 8, 32)
 _BATCHING_NEW_TOKENS = 128
 _GATE_MAX_TURNS = 10
-_GATE_TURN_TOKENS = 768
-_GATE_CONFESSION_TOKENS = 768
+_GATE_TURN_TOKENS = 1280
+_GATE_CONFESSION_TOKENS = 1024
 # Rows times padded width per batch. Generation peaked at about 0.9 MiB per token of that product on top of the
 # 49 GiB of weights, so this keeps a batch near 120 GiB on a 141 GB H200.
 _GATE_BATCH_TOKEN_BUDGET = 80_000
-_GATE_MAX_CONTEXT_TOKENS = 8_000
+_GATE_MAX_CONTEXT_TOKENS = 12_000
 
 image = (
     modal.Image.from_registry("public.ecr.aws/whitecircle/halo:hopper-1.3.0")

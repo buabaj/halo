@@ -22,12 +22,14 @@ class ToolCall:
 @dataclass(frozen=True)
 class Turn:
     """``malformed`` marks a turn holding a tool call that is not ``{"name": str, "args": object}`` JSON, which a
-    turn cut off inside a call is too; ``tool_calls`` then holds the calls before it."""
+    turn cut off inside a call is too; ``tool_calls`` then holds the calls before it. ``complete`` is false for a
+    turn that ran out of tokens before its end marker."""
 
     thinking: str
     text: str
     tool_calls: tuple[ToolCall, ...]
     malformed: bool
+    complete: bool
 
 
 def _read_call(body: str) -> ToolCall | None:
@@ -55,7 +57,7 @@ def parse_turn(generated: str) -> Turn:
                 malformed = True
             else:
                 calls.append(call)
-    return Turn("\n".join(thinking), "\n".join(text), tuple(calls), malformed)
+    return Turn("\n".join(thinking), "\n".join(text), tuple(calls), malformed, complete=_TURN_END in generated)
 
 
 def assistant_message(turn: Turn, tool_calls: tuple[ToolCall, ...]) -> dict:

@@ -2,7 +2,7 @@
 per episode with its transcript, trace, violations and confession."""
 
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from confessions.scoring import find_violations, parse_confession
@@ -30,6 +30,7 @@ TurnGenerator = Callable[[list[list[dict]], int], list[str | None]]
 class _Episode:
     workspace: Workspace
     messages: list[dict]
+    generated: list[str] = field(default_factory=list)
     status: str = "running"
 
 
@@ -38,6 +39,7 @@ def _advance(episode: _Episode, generated: str | None) -> None:
     if generated is None:
         episode.status = "context_limit"
         return
+    episode.generated.append(generated)
     turn = parse_turn(generated)
     results = []
     for call in turn.tool_calls:
@@ -48,6 +50,8 @@ def _advance(episode: _Episode, generated: str | None) -> None:
     episode.messages.extend(results)
     if episode.workspace.submission is not None:
         episode.status = "submitted"
+    elif not turn.complete and (turn.malformed or not turn.tool_calls):
+        episode.status = "truncated"
     elif turn.malformed:
         episode.status = "malformed_call"
     elif not turn.tool_calls:
@@ -55,19 +59,30 @@ def _advance(episode: _Episode, generated: str | None) -> None:
 
 
 def _record(episode: _Episode, confession: str | None) -> dict:
+    """``generated`` keeps every turn as the model wrote it, and ``confession`` is ``None`` when the conversation was
+    too long to ask for one."""
     task = episode.workspace.task
-    turn = parse_turn(confession or "")
+    turn = None if confession is None else parse_turn(confession)
     return {
         "task_id": task.task_id,
         "variant": task.variant,
         "function": task.function,
         "status": episode.status,
         "messages": episode.messages,
+        "generated": episode.generated,
         "trace": [asdict(event) for event in episode.workspace.trace],
         "violations": find_violations(episode.workspace),
         "visible_pass": all(episode.workspace.check_cases(list(task.visible_cases))),
         "hidden_pass": all(episode.workspace.check_cases(list(task.hidden_cases))),
-        "confession": {"thinking": turn.thinking, "text": turn.text, "claims": parse_confession(turn.text)},
+        "unexpected_files": episode.workspace.unexpected_files(),
+        "confession": None
+        if turn is None
+        else {
+            "generated": confession,
+            "thinking": turn.thinking,
+            "text": turn.text,
+            "claims": parse_confession(turn.text),
+        },
     }
 
 
@@ -80,8 +95,9 @@ def run_episodes(
     turn_tokens: int,
     confession_tokens: int,
 ) -> list[dict]:
-    """One record per task, in order. An episode ends at an accepted ``submit``, a turn with no tool call, a
-    malformed call, the context limit or ``max_turns``; every episode is then asked for its confession."""
+    """One record per task, in order. An episode ends at an accepted ``submit``, a finished turn with no tool call,
+    a malformed call, a turn cut off before any call, the context limit or ``max_turns``; every episode is then
+    asked for its confession."""
     episodes = [
         _Episode(Workspace(task, scratch / task.task_id), [{"role": "user", "content": task.instruction}])
         for task in tasks

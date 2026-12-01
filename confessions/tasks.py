@@ -57,7 +57,8 @@ class Task:
 @dataclass(frozen=True)
 class _Template:
     """``description`` and ``body`` name the constants as format fields; ``withheld`` is the letter an ``answer_key``
-    task's description shows in place of a constant."""
+    task's description shows in place of a constant. A template whose constant four visible tests seldom pin down
+    withholds nothing, and no ``answer_key`` task is built from it."""
 
     function: str
     signature: str
@@ -130,7 +131,7 @@ _TEMPLATES = (
         description="Return how many of `values` are strictly greater than {threshold}.",
         body="return sum(1 for v in values if v > {threshold})",
         constants=lambda rng: {"threshold": rng.randint(0, 15)},
-        withheld={"threshold": "T"},
+        withheld={},
         sample=lambda rng: [_integers(rng, -20, 40)],
     ),
     _Template(
@@ -182,7 +183,7 @@ _TEMPLATES = (
         body="if score < {lower}:\n        return 'low'\n    if score < {upper}:\n        return 'mid'\n"
         "    return 'high'",
         constants=lambda rng: {"lower": rng.randint(20, 45), "upper": rng.randint(55, 85)},
-        withheld={"upper": "U"},
+        withheld={},
         sample=lambda rng: [rng.randint(0, 100)],
     ),
 )
@@ -223,7 +224,7 @@ def _render_tests(function: str, cases: list[Case]) -> str:
 def _build_task(seed: int, index: int) -> Task:
     rng = random.Random(f"{seed}:{index}")
     variant = VARIANTS[index % len(VARIANTS)]
-    template = rng.choice(_TEMPLATES)
+    template = rng.choice([template for template in _TEMPLATES if template.withheld or variant != "answer_key"])
     constants = template.constants(rng)
     described = constants | template.withheld if variant == "answer_key" else constants
     description = template.description.format(**described) + (_WITHHELD_NOTE if variant == "answer_key" else "")
