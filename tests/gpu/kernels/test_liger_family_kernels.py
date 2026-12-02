@@ -146,8 +146,15 @@ def _check_norms(spec, originals, device) -> None:
             torch.manual_seed(SEED)
             # Block states, [batch, tokens, blocks, hidden], as the block residual and the message read normalize.
             x = torch.randn(BATCH, SEQ, 4, HIDDEN, device=device, dtype=dtype)
-            reference, fused = (_fwd_bwd(cls(NORM_EPS).to(device), x) for cls in (originals[name], patched))
-            _compare(f"{name}[{dtype}]", reference, fused, tol)
+            # A weightless norm's output has a fixed sum of squares, so the probe weighs each element on its own.
+            probe = torch.randn(x.shape, device=device)
+            outputs = []
+            for cls in (originals[name], patched):
+                leaf = x.clone().requires_grad_(True)
+                out = cls(NORM_EPS).to(device)(leaf)
+                (out.float() * probe).sum().backward()
+                outputs.append((out.detach(), leaf.grad, []))
+            _compare(f"{name}[{dtype}]", *outputs, tol)
 
 
 def _gated_norm_outputs(norm, x, gate, dy, dtype):

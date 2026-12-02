@@ -1,0 +1,976 @@
+{
+ "samples": 11858,
+ "interval_s": 0.002,
+ "lines": {
+  "other": [
+   [
+    "_inductor/compile_worker/timer.py:43 check",
+    11858
+   ],
+   [
+    "_inductor/compile_worker/subproc_pool.py:76 _recv_msg",
+    11858
+   ],
+   [
+    "torch/autograd/graph.py:869 _engine_run_backward",
+    2436
+   ],
+   [
+    "nn/modules/linear.py:134 forward",
+    415
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention",
+    210
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward",
+    209
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:392 forward",
+    203
+   ],
+   [
+    "dist-packages/causal_conv1d/cpp_functions.py:157 causal_conv1d_bwd_function",
+    161
+   ],
+   [
+    "<frozen genericpath>:19 exists",
+    137
+   ],
+   [
+    "torch/_inductor/triton_bundler.py:273 collect",
+    125
+   ],
+   [
+    "models/families/inkling2.py:53 _block_attention_residual_forward",
+    118
+   ],
+   [
+    "lib/python3.12/pathlib.py:1030 read_text",
+    85
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:364 forward",
+    78
+   ],
+   [
+    "torch/nn/functional.py:6741 grouped_mm",
+    74
+   ],
+   [
+    "models/families/inkling2.py:58 _block_attention_residual_forward",
+    70
+   ],
+   [
+    "tuners/lora/layer.py:1205 forward",
+    65
+   ],
+   [
+    "torch/nn/functional.py:2954 rms_norm",
+    52
+   ],
+   [
+    "torch/autograd/function.py:317 apply",
+    50
+   ],
+   [
+    "models/families/inkling2.py:59 _block_attention_residual_forward",
+    46
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:200 forward",
+    46
+   ],
+   [
+    "halo/kernels/moe_permute.py:136 forward",
+    45
+   ],
+   [
+    "expert_parallel/families/inkling2.py:38 _router_logits",
+    43
+   ],
+   [
+    "dist-packages/torch/_ops.py:865 __call__",
+    42
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:158 forward",
+    36
+   ],
+   [
+    "dist-packages/torch/_tensor.py:1120 __rdiv__",
+    34
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:390 forward",
+    34
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:757 forward",
+    34
+   ],
+   [
+    "dist-packages/causal_conv1d/cpp_functions.py:134 causal_conv1d_bwd_function",
+    33
+   ],
+   [
+    "models/families/inkling2.py:66 _gate_projection",
+    33
+   ],
+   [
+    "model_loading/liger/fused_modules.py:87 native_rms_norm_forward",
+    32
+   ],
+   [
+    "halo/kernels/moe_permute.py:189 backward",
+    31
+   ],
+   [
+    "torch/nn/functional.py:5430 pad",
+    31
+   ],
+   [
+    "models/families/inkling2.py:77 _message_gate_forward",
+    30
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:202 forward",
+    30
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:232 inkling2_relative_flex_attention",
+    29
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:187 forward",
+    28
+   ],
+   [
+    "models/families/inkling2.py:74 _message_gate_forward",
+    23
+   ],
+   [
+    "models/families/inkling2.py:124 forward",
+    23
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:206 inkling2_relative_flex_attention",
+    23
+   ],
+   [
+    "torch/_subclasses/fake_tensor.py:2076 _get_output_tensor_from_cache_entry",
+    22
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:771 forward",
+    21
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:144 forward",
+    20
+   ],
+   [
+    "_functorch/_aot_autograd/runtime_wrappers.py:2212 coerce_to_expected_memory_format",
+    19
+   ],
+   [
+    "expert_parallel/moe_layer/routing.py:126 _renormalize_topk_weights",
+    19
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:393 forward",
+    19
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:186 forward",
+    18
+   ],
+   [
+    "models/families/inkling2.py:56 _block_attention_residual_forward",
+    17
+   ],
+   [
+    "torch/cuda/__init__.py:1162 synchronize",
+    16
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:542 forward",
+    16
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:201 forward",
+    16
+   ],
+   [
+    "models/families/inkling2.py:75 _message_gate_forward",
+    15
+   ],
+   [
+    "dist-packages/torch/_tensor.py:1116 __rsub__",
+    15
+   ],
+   [
+    "lib/python3.12/pathlib.py:1022 read_bytes",
+    14
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:145 forward",
+    14
+   ],
+   [
+    "models/families/inkling2.py:73 _message_gate_forward",
+    14
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:369 forward",
+    14
+   ],
+   [
+    "backends/nvidia/driver.py:328 __call__",
+    14
+   ],
+   [
+    "python3.12/json/__init__.py:293 load",
+    13
+   ],
+   [
+    "expert_parallel/moe_layer/layer.py:290 _dispatch_compute_combine_shared",
+    13
+   ],
+   [
+    "torch/_inductor/codecache.py:331 sha256_hash",
+    12
+   ]
+  ],
+  "main": [
+   [
+    "torch/autograd/graph.py:869 _engine_run_backward",
+    6755
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:392 forward",
+    520
+   ],
+   [
+    "<frozen genericpath>:19 exists",
+    418
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:74 forward",
+    365
+   ],
+   [
+    "nn/modules/linear.py:134 forward",
+    300
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention",
+    277
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:390 forward",
+    273
+   ],
+   [
+    "lib/python3.12/pathlib.py:1030 read_text",
+    267
+   ],
+   [
+    "expert_parallel/moe_layer/compute.py:255 _compute_experts_grouped",
+    263
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward",
+    209
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:185 forward",
+    182
+   ],
+   [
+    "halo/kernels/moe_permute.py:136 forward",
+    111
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:770 forward",
+    91
+   ],
+   [
+    "torchinductor_root/3i/c3i53ng7izbfyzcakfbimsap5ifewo76cu3glx55zzl5m3vls3xi.py:725 call",
+    81
+   ],
+   [
+    "<frozen importlib._bootstrap_external>:147 _path_stat",
+    71
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:383 forward",
+    70
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:144 forward",
+    70
+   ],
+   [
+    "expert_parallel/moe_layer/compute.py:406 _glu_combine_packed",
+    63
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:158 forward",
+    55
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:230 inkling2_relative_flex_attention",
+    54
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:527 forward",
+    52
+   ],
+   [
+    "python3.12/json/__init__.py:293 load",
+    45
+   ],
+   [
+    "liger_kernel/ops/cross_entropy.py:389 cross_entropy_forward",
+    45
+   ],
+   [
+    "lib/python3.12/pathlib.py:1022 read_bytes",
+    43
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:143 forward",
+    42
+   ],
+   [
+    "models/families/inkling2.py:66 _gate_projection",
+    42
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:393 forward",
+    36
+   ],
+   [
+    "models/families/inkling2.py:77 _message_gate_forward",
+    33
+   ],
+   [
+    "torch/amp/autocast_mode.py:361 __exit__",
+    32
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:364 forward",
+    31
+   ],
+   [
+    "models/families/inkling2.py:74 _message_gate_forward",
+    31
+   ],
+   [
+    "tuners/lora/layer.py:1205 forward",
+    31
+   ],
+   [
+    "torch/nn/functional.py:2954 rms_norm",
+    30
+   ],
+   [
+    "dist-packages/torch/_ops.py:865 __call__",
+    25
+   ],
+   [
+    "models/families/inkling2.py:58 _block_attention_residual_forward",
+    25
+   ],
+   [
+    "<frozen importlib._bootstrap_external>:1186 get_data",
+    24
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:186 forward",
+    21
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:200 forward",
+    20
+   ],
+   [
+    "models/families/inkling2.py:59 _block_attention_residual_forward",
+    20
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:149 forward",
+    19
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:757 forward",
+    18
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:202 forward",
+    18
+   ],
+   [
+    "torch/autograd/function.py:596 apply",
+    18
+   ],
+   [
+    "model_loading/liger/fused_modules.py:87 native_rms_norm_forward",
+    18
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:369 forward",
+    17
+   ],
+   [
+    "dist-packages/torch/_tensor.py:1116 __rsub__",
+    17
+   ],
+   [
+    "nn/modules/module.py:1790 _call_impl",
+    17
+   ],
+   [
+    "models/families/inkling2.py:53 _block_attention_residual_forward",
+    17
+   ],
+   [
+    "models/families/inkling2.py:73 _message_gate_forward",
+    17
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:206 inkling2_relative_flex_attention",
+    17
+   ],
+   [
+    "torch/nn/functional.py:6741 grouped_mm",
+    16
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:148 forward",
+    16
+   ],
+   [
+    "halo/kernels/moe_permute.py:233 _warm_index_select",
+    15
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:150 forward",
+    15
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:187 forward",
+    15
+   ],
+   [
+    "backends/nvidia/driver.py:328 __call__",
+    14
+   ],
+   [
+    "dist-packages/torch/_ops.py:1085 __call__",
+    13
+   ],
+   [
+    "dist-packages/torch/_tensor.py:1120 __rdiv__",
+    13
+   ],
+   [
+    "models/families/inkling2.py:75 _message_gate_forward",
+    13
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:145 forward",
+    12
+   ]
+  ]
+ },
+ "stacks": {
+  "other": [
+   [
+    "_inductor/compile_worker/timer.py:43 check < lib/python3.12/threading.py:1010 run < lib/python3.12/threading.py:1073 _bootstrap_inner < lib/python3.12/threading.py:1030 _bootstrap",
+    11858
+   ],
+   [
+    "_inductor/compile_worker/subproc_pool.py:76 _recv_msg < _inductor/compile_worker/subproc_pool.py:271 _read_thread < lib/python3.12/threading.py:1010 run < lib/python3.12/threading.py:1073 _bootstrap_inner < lib/python3.12/threading.py:1030 _bootstrap",
+    11858
+   ],
+   [
+    "torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:381 backward < torch/utils/checkpoint.py:325 backward < torch/autograd/function.py:317 apply",
+    2431
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:392 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    203
+   ],
+   [
+    "dist-packages/causal_conv1d/cpp_functions.py:157 causal_conv1d_bwd_function < dist-packages/causal_conv1d/causal_conv1d_interface.py:75 backward < torch/autograd/function.py:317 apply < torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:381 backward < torch/utils/checkpoint.py:325 backward",
+    161
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < tuners/lora/layer.py:1205 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    153
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:620 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:969 forward",
+    135
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < tuners/lora/layer.py:1191 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    134
+   ],
+   [
+    "torch/_inductor/triton_bundler.py:273 collect < torch/_inductor/compile_fx.py:1048 _compile_fx_inner < _dynamo/repro/after_aot.py:273 debug_wrapper < torch/_inductor/compile_fx.py:826 compile_fx_inner < torch/_inductor/compile_fx.py:2436 compile_fx_backward < torch/_inductor/compile_fx.py:2757 bw_compiler",
+    124
+   ],
+   [
+    "<frozen genericpath>:19 exists < triton/runtime/cache.py:90 get_group < triton/compiler/compiler.py:265 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    115
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:73 _message_gate_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    106
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:364 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    78
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:54 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    77
+   ],
+   [
+    "lib/python3.12/pathlib.py:1030 read_text < triton/compiler/compiler.py:427 __init__ < triton/compiler/compiler.py:270 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    71
+   ],
+   [
+    "models/families/inkling2.py:53 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:959 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    56
+   ],
+   [
+    "torch/autograd/function.py:317 apply",
+    49
+   ],
+   [
+    "torch/nn/functional.py:6741 grouped_mm < halo/kernels/grouped_mm.py:39 forward < torch/autograd/function.py:596 apply < halo/kernels/grouped_mm.py:51 grouped_mm < halo/kernels/expert_gemm.py:26 expert_gemm < expert_parallel/moe_layer/compute.py:326 _grouped_mm",
+    46
+   ],
+   [
+    "halo/kernels/moe_permute.py:136 forward < torch/autograd/function.py:596 apply < expert_parallel/moe_layer/compute.py:294 _sort_tokens_for_grouped_mm < expert_parallel/moe_layer/compute.py:248 _compute_experts_grouped < expert_parallel/moe_layer/compute.py:233 _compute_experts < expert_parallel/moe_layer/layer.py:338 _dispatch_compute_combine",
+    45
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:158 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    36
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:620 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:891 forward",
+    36
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:390 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    34
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:757 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:771 forward < expert_parallel/moe_layer/compute.py:399 _glu_combine < expert_parallel/moe_layer/compute.py:407 _glu_combine_packed",
+    34
+   ],
+   [
+    "dist-packages/causal_conv1d/cpp_functions.py:134 causal_conv1d_bwd_function < dist-packages/causal_conv1d/causal_conv1d_interface.py:75 backward < torch/autograd/function.py:317 apply < torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:381 backward < torch/utils/checkpoint.py:325 backward",
+    33
+   ],
+   [
+    "halo/kernels/moe_permute.py:189 backward < torch/autograd/function.py:317 apply < torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:381 backward < torch/utils/checkpoint.py:325 backward < torch/autograd/function.py:317 apply",
+    31
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:74 _message_gate_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    31
+   ],
+   [
+    "expert_parallel/families/inkling2.py:38 _router_logits < expert_parallel/moe_layer/shared_experts_layer.py:31 _route_hidden_states < expert_parallel/moe_layer/shared_experts_layer.py:23 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:993 forward",
+    30
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:541 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    29
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:200 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:475 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    28
+   ],
+   [
+    "torch/nn/functional.py:6741 grouped_mm < halo/kernels/grouped_mm.py:25 grouped_mm_grads < halo/kernels/grouped_mm.py:44 backward < torch/autograd/function.py:317 apply < torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:381 backward",
+    28
+   ],
+   [
+    "torch/nn/functional.py:5430 pad < halo/kernels/moe_route_sort.py:188 backward < torch/autograd/function.py:317 apply < torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:381 backward < torch/utils/checkpoint.py:325 backward",
+    26
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:528 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    26
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:711 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:1121 forward",
+    26
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:66 _gate_projection < models/families/inkling2.py:75 _message_gate_forward < nn/modules/module.py:1790 _call_impl",
+    26
+   ],
+   [
+    "tuners/lora/layer.py:1205 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:523 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    25
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:66 _gate_projection < models/families/inkling2.py:76 _message_gate_forward < nn/modules/module.py:1790 _call_impl",
+    23
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:187 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:528 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    22
+   ],
+   [
+    "models/families/inkling2.py:58 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:959 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    21
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:771 forward < expert_parallel/moe_layer/compute.py:399 _glu_combine < expert_parallel/moe_layer/compute.py:407 _glu_combine_packed < expert_parallel/moe_layer/compute.py:380 _glu_ffn < expert_parallel/moe_layer/compute.py:266 _grouped_expert_ffn < expert_parallel/moe_layer/compute.py:252 _compute_experts_grouped",
+    21
+   ],
+   [
+    "models/families/inkling2.py:59 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:990 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    21
+   ],
+   [
+    "models/families/inkling2.py:58 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:990 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    20
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:144 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    20
+   ],
+   [
+    "tuners/lora/layer.py:1205 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:121 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    19
+   ],
+   [
+    "_functorch/_aot_autograd/runtime_wrappers.py:2212 coerce_to_expected_memory_format < _functorch/_aot_autograd/runtime_wrappers.py:2375 process_runtime_tangent < _functorch/_aot_autograd/runtime_wrappers.py:2111 _backward_prologue_functional < _functorch/_aot_autograd/runtime_wrappers.py:2677 backward < torch/autograd/function.py:317 apply < torch/autograd/graph.py:869 _engine_run_backward",
+    19
+   ],
+   [
+    "expert_parallel/moe_layer/routing.py:126 _renormalize_topk_weights < expert_parallel/moe_layer/shared_experts_layer.py:137 _group_limited_topk < expert_parallel/moe_layer/shared_experts_layer.py:116 route_tokens_to_experts < expert_parallel/moe_layer/shared_experts_layer.py:31 _route_hidden_states < expert_parallel/moe_layer/shared_experts_layer.py:23 forward < nn/modules/module.py:1790 _call_impl",
+    19
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:393 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    19
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:200 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:122 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    18
+   ],
+   [
+    "torch/_subclasses/fake_tensor.py:2076 _get_output_tensor_from_cache_entry < torch/_subclasses/fake_tensor.py:2122 _output_from_cache_entry < torch/_subclasses/fake_tensor.py:1565 _cached_dispatch_impl < torch/_subclasses/fake_tensor.py:2207 dispatch < torch/_subclasses/fake_tensor.py:1428 __torch_dispatch__ < torch/utils/_stats.py:29 wrapper",
+    17
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:232 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:620 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:969 forward",
+    17
+   ],
+   [
+    "models/families/inkling2.py:124 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:618 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl",
+    17
+   ],
+   [
+    "models/families/inkling2.py:53 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:889 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    17
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:202 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:122 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    17
+   ],
+   [
+    "<frozen genericpath>:19 exists < triton/runtime/cache.py:65 has_file < triton/runtime/cache.py:75 get_group < triton/compiler/compiler.py:265 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run",
+    15
+   ],
+   [
+    "lib/python3.12/pathlib.py:1030 read_text < triton/compiler/compiler.py:412 __init__ < triton/compiler/compiler.py:270 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    14
+   ],
+   [
+    "lib/python3.12/pathlib.py:1022 read_bytes < triton/compiler/compiler.py:427 __init__ < triton/compiler/compiler.py:270 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    14
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:145 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    14
+   ],
+   [
+    "torch/nn/functional.py:2954 rms_norm < model_loading/liger/fused_modules.py:87 native_rms_norm_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:965 forward < transformers/utils/deprecation.py:178 wrapped_func",
+    14
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:369 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    14
+   ],
+   [
+    "models/families/inkling2.py:53 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:990 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    14
+   ],
+   [
+    "python3.12/json/__init__.py:293 load < triton/runtime/cache.py:80 get_group < triton/compiler/compiler.py:265 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    13
+   ],
+   [
+    "models/families/inkling2.py:53 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:1113 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    13
+   ]
+  ],
+  "main": [
+   [
+    "torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:381 backward < dist-packages/torch/_tensor.py:631 backward < dist-packages/accelerate/accelerator.py:2740 backward < dist-packages/transformers/trainer.py:2126 training_step < trl/trainer/sft_trainer.py:1937 training_step",
+    6489
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:392 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    520
+   ],
+   [
+    "<frozen genericpath>:19 exists < triton/runtime/cache.py:90 get_group < triton/compiler/compiler.py:265 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    365
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:74 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:528 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    364
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:390 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    273
+   ],
+   [
+    "expert_parallel/moe_layer/compute.py:255 _compute_experts_grouped < expert_parallel/moe_layer/compute.py:233 _compute_experts < expert_parallel/moe_layer/layer.py:338 _dispatch_compute_combine < expert_parallel/moe_layer/layer.py:290 _dispatch_compute_combine_shared < expert_parallel/moe_layer/shared_experts_layer.py:26 forward < nn/modules/module.py:1790 _call_impl",
+    263
+   ],
+   [
+    "torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:532 grad < halo/kernels/moe_permute.py:222 warm_permute_kernels < expert_parallel/moe_layer/compute.py:174 _warm_expert_kernels < expert_parallel/moe_layer/layer.py:316 _dispatch_compute_combine < expert_parallel/moe_layer/layer.py:290 _dispatch_compute_combine_shared",
+    248
+   ],
+   [
+    "lib/python3.12/pathlib.py:1030 read_text < triton/compiler/compiler.py:427 __init__ < triton/compiler/compiler.py:270 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    221
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:620 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:969 forward",
+    199
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:185 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:528 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    182
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:73 _message_gate_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    121
+   ],
+   [
+    "halo/kernels/moe_permute.py:136 forward < torch/autograd/function.py:596 apply < expert_parallel/moe_layer/compute.py:294 _sort_tokens_for_grouped_mm < expert_parallel/moe_layer/compute.py:248 _compute_experts_grouped < expert_parallel/moe_layer/compute.py:233 _compute_experts < expert_parallel/moe_layer/layer.py:338 _dispatch_compute_combine",
+    111
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:770 forward < expert_parallel/moe_layer/compute.py:399 _glu_combine < expert_parallel/moe_layer/compute.py:407 _glu_combine_packed < expert_parallel/moe_layer/compute.py:380 _glu_ffn < expert_parallel/moe_layer/compute.py:266 _grouped_expert_ffn < expert_parallel/moe_layer/compute.py:252 _compute_experts_grouped",
+    90
+   ],
+   [
+    "torchinductor_root/3i/c3i53ng7izbfyzcakfbimsap5ifewo76cu3glx55zzl5m3vls3xi.py:725 call < torch/_inductor/utils.py:3401 run < torch/_inductor/output_code.py:656 __call__ < _functorch/_aot_autograd/runtime_wrappers.py:1011 inner_fn < _functorch/_aot_autograd/runtime_wrappers.py:783 wrapper < _functorch/_aot_autograd/runtime_wrappers.py:2298 __call__",
+    81
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < tuners/lora/layer.py:1205 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    74
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:74 _message_gate_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    72
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:383 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    70
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:144 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    70
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:528 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    66
+   ],
+   [
+    "expert_parallel/moe_layer/compute.py:406 _glu_combine_packed < expert_parallel/moe_layer/compute.py:380 _glu_ffn < expert_parallel/moe_layer/compute.py:266 _grouped_expert_ffn < expert_parallel/moe_layer/compute.py:252 _compute_experts_grouped < expert_parallel/moe_layer/compute.py:233 _compute_experts < expert_parallel/moe_layer/layer.py:338 _dispatch_compute_combine",
+    56
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:158 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    55
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < tuners/lora/layer.py:1191 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    54
+   ],
+   [
+    "<frozen genericpath>:19 exists < triton/runtime/cache.py:65 has_file < triton/runtime/cache.py:75 get_group < triton/compiler/compiler.py:265 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run",
+    49
+   ],
+   [
+    "python3.12/json/__init__.py:293 load < triton/runtime/cache.py:80 get_group < triton/compiler/compiler.py:265 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    45
+   ],
+   [
+    "lib/python3.12/pathlib.py:1030 read_text < triton/compiler/compiler.py:412 __init__ < triton/compiler/compiler.py:270 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    45
+   ],
+   [
+    "liger_kernel/ops/cross_entropy.py:389 cross_entropy_forward < liger_kernel/ops/cross_entropy.py:548 forward < torch/autograd/function.py:596 apply < backends/_triton/cross_entropy.py:71 cross_entropy_triton < liger_kernel/backends/registry.py:144 call < liger_kernel/backends/dispatch.py:357 dispatch",
+    45
+   ],
+   [
+    "<frozen importlib._bootstrap_external>:147 _path_stat < <frozen importlib._bootstrap_external>:153 _path_is_mode_type < <frozen importlib._bootstrap_external>:161 _path_isfile < <frozen importlib._bootstrap_external>:1634 find_spec < <frozen importlib._bootstrap_external>:1502 _get_spec < <frozen importlib._bootstrap_external>:1528 find_spec",
+    44
+   ],
+   [
+    "lib/python3.12/pathlib.py:1022 read_bytes < triton/compiler/compiler.py:427 __init__ < triton/compiler/compiler.py:270 compile < triton/runtime/jit.py:884 _do_compile < triton/runtime/jit.py:739 run < triton/runtime/jit.py:370 <lambda>",
+    43
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:143 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    42
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:230 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:620 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:969 forward",
+    39
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:711 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:1121 forward",
+    36
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:393 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    36
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:364 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    31
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:66 _gate_projection < models/families/inkling2.py:75 _message_gate_forward < nn/modules/module.py:1790 _call_impl",
+    31
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:620 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:891 forward",
+    29
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:527 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:604 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl",
+    29
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:541 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    25
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:66 _gate_projection < models/families/inkling2.py:76 _message_gate_forward < nn/modules/module.py:1790 _call_impl",
+    24
+   ],
+   [
+    "torch/amp/autocast_mode.py:361 __exit__ < models/attention/inkling2_relative_flex.py:214 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:620 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    22
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:186 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:528 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    20
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:75 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/families/inkling2.py:54 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    20
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:527 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:607 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl",
+    20
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:149 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    19
+   ],
+   [
+    "torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm < expert_parallel/moe_layer/compute.py:248 _compute_experts_grouped",
+    18
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:369 forward < transformers/utils/deprecation.py:178 wrapped_func < transformers/integrations/accelerate.py:1012 wrapped < models/families/inkling2.py:214 forward < models/upstream/upstream_guard.py:22 with_legacy_cache_names < nn/modules/module.py:1790 _call_impl",
+    17
+   ],
+   [
+    "<frozen importlib._bootstrap_external>:1186 get_data < <frozen importlib._bootstrap_external>:1087 get_code < <frozen importlib._bootstrap_external>:991 exec_module < <frozen importlib._bootstrap>:935 _load_unlocked < <frozen importlib._bootstrap>:1331 _find_and_load_unlocked < <frozen importlib._bootstrap>:1360 _find_and_load",
+    17
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:202 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:475 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    17
+   ],
+   [
+    "torch/nn/functional.py:6741 grouped_mm < halo/kernels/grouped_mm.py:39 forward < torch/autograd/function.py:596 apply < halo/kernels/grouped_mm.py:51 grouped_mm < halo/kernels/expert_gemm.py:26 expert_gemm < expert_parallel/moe_layer/compute.py:326 _grouped_mm",
+    16
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:148 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    16
+   ],
+   [
+    "halo/kernels/moe_permute.py:233 _warm_index_select < halo/kernels/moe_permute.py:223 warm_permute_kernels < expert_parallel/moe_layer/compute.py:174 _warm_expert_kernels < expert_parallel/moe_layer/layer.py:316 _dispatch_compute_combine < expert_parallel/moe_layer/layer.py:290 _dispatch_compute_combine_shared < expert_parallel/moe_layer/shared_experts_layer.py:26 forward",
+    15
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:200 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:475 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    15
+   ],
+   [
+    "halo/kernels/moe_route_sort.py:150 forward < torch/autograd/function.py:596 apply < halo/kernels/moe_route_sort.py:198 _counting_sort < torch/_dynamo/eval_frame.py:1263 _fn < halo/kernels/moe_route_sort.py:242 sort_routing_by_expert < expert_parallel/moe_layer/compute.py:289 _sort_tokens_for_grouped_mm",
+    15
+   ],
+   [
+    "models/inkling2_loop/modeling_inkling2_loop.py:757 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:771 forward < expert_parallel/moe_layer/compute.py:399 _glu_combine < expert_parallel/moe_layer/compute.py:407 _glu_combine_packed",
+    14
+   ],
+   [
+    "nn/modules/linear.py:134 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:430 forward < transformers/utils/deprecation.py:178 wrapped_func < models/families/inkling2.py:246 forward",
+    14
+   ],
+   [
+    "tuners/lora/layer.py:1205 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:523 forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl",
+    14
+   ],
+   [
+    "models/families/inkling2.py:58 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:959 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    14
+   ],
+   [
+    "torch/autograd/graph.py:869 _engine_run_backward < torch/autograd/__init__.py:532 grad < expert_parallel/moe_layer/compute.py:205 _warm_expert_gemm < expert_parallel/moe_layer/compute.py:172 _warm_expert_kernels < expert_parallel/moe_layer/layer.py:316 _dispatch_compute_combine < expert_parallel/moe_layer/layer.py:290 _dispatch_compute_combine_shared",
+    13
+   ],
+   [
+    "models/families/inkling2.py:59 _block_attention_residual_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:959 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    13
+   ],
+   [
+    "models/attention/inkling2_relative_flex.py:229 inkling2_relative_flex_attention < models/inkling2_loop/modeling_inkling2_loop.py:711 forward < transformers/utils/deprecation.py:178 wrapped_func < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:1041 forward",
+    13
+   ],
+   [
+    "models/families/inkling2.py:77 _message_gate_forward < nn/modules/module.py:1790 _call_impl < nn/modules/module.py:1779 _wrapped_call_impl < models/inkling2_loop/modeling_inkling2_loop.py:966 forward < transformers/utils/deprecation.py:178 wrapped_func < dist-packages/transformers/modeling_layers.py:124 forward_with_checkpointing",
+    13
+   ]
+  ]
+ }
+}
