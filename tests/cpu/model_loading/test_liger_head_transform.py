@@ -14,6 +14,7 @@ from transformers.models.glm4_moe_lite import Glm4MoeLiteConfig, Glm4MoeLiteForC
 from halo.model_loading.liger import cross_entropy
 from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
 from halo.model_loading.liger.fused_modules import apply_fused_modules_to_model
+from halo.models.families.inkling2 import apply_inkling2_patches
 from halo.models.families.nemotron_h import apply_nemotron_h_patches
 from halo.models.head_transform import HeadTransform
 from tests.common.models import (
@@ -90,6 +91,8 @@ def test_fused_loss_trains_the_configured_logit_scale(family, monkeypatch):
 
 
 def _tiny_inkling2_head(model_type: str, monkeypatch):
+    """Under the family's patches, which run the weights transformers pins to fp32 at the model's dtype."""
+    apply_inkling2_patches()
     torch.manual_seed(0)
     model = tiny_family_model(INKLING2_HEADS[model_type], overrides={"final_logit_softcapping": SOFTCAP}).train()
     spec = next(spec for spec in LIGER_FAMILY_SPECS if model_type in spec.model_types)

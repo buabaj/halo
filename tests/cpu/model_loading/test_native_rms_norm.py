@@ -14,6 +14,8 @@ from transformers.models.gemma4.modeling_gemma4 import Gemma4RMSNorm
 from transformers.models.glm4_moe_lite.modeling_glm4_moe_lite import Glm4MoeLiteRMSNorm
 from transformers.models.glm5_next.modeling_glm5_next import Glm5NextTextRMSNormGated
 from transformers.models.gpt_oss.modeling_gpt_oss import GptOssRMSNorm
+from transformers.models.inkling2.modeling_inkling2 import Inkling2UnweightedRMSNorm
+from transformers.models.inkling2_loop.modeling_inkling2_loop import Inkling2LoopUnweightedRMSNorm
 from transformers.models.laguna.modeling_laguna import LagunaRMSNorm
 from transformers.models.qwen3_5_moe.modeling_qwen3_5_moe import Qwen3_5MoeMLP
 from transformers.models.qwen3_moe.modeling_qwen3_moe import Qwen3MoeRMSNorm
@@ -22,6 +24,7 @@ from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
 from halo.model_loading.liger.fused_modules import (
     _fused_glu_forward,
     _native_rms_norm_class,
+    _native_unweighted_rms_norm_class,
     apply_fused_modules,
     apply_fused_modules_to_model,
     fused_gated_rms_norm_forward,
@@ -57,6 +60,28 @@ def test_native_norm_matches_eager(with_scale, act_dtype, weight_dtype):
     torch.testing.assert_close(x_native.grad, x_eager.grad, **tol)
     if with_scale:
         torch.testing.assert_close(native.weight.grad, eager.weight.grad, **tol)
+
+
+@pytest.mark.parametrize("norm_cls", [Inkling2UnweightedRMSNorm, Inkling2LoopUnweightedRMSNorm])
+@pytest.mark.parametrize("act_dtype", [torch.bfloat16, torch.float32])
+def test_unweighted_native_norm_matches_inkling2s(norm_cls, act_dtype):
+    """Over block states, ``[batch, tokens, blocks, hidden]``, and with an epsilon that is not the kernel's default."""
+    torch.manual_seed(0)
+    eager, native = norm_cls(eps=1e-3), _native_unweighted_rms_norm_class(norm_cls)(eps=1e-3)
+    assert type(native).__name__ == norm_cls.__name__
+    # Small enough that the epsilon moves the result.
+    x = (torch.randn(2, 7, 4, 96) * 0.05).to(act_dtype)
+    x_eager, x_native = x.clone().requires_grad_(), x.clone().requires_grad_()
+    grad = torch.randn(2, 7, 4, 96).to(act_dtype)
+    out_eager, out_native = eager(x_eager), native(x_native)
+    out_eager.backward(grad)
+    out_native.backward(grad)
+    assert out_native.dtype == out_eager.dtype == act_dtype
+    tol = {"rtol": 1e-5, "atol": 1e-5} if act_dtype == torch.float32 else {"rtol": 2e-2, "atol": 2e-2}
+    torch.testing.assert_close(out_native, out_eager, **tol)
+    torch.testing.assert_close(x_native.grad, x_eager.grad, **tol)
+    without_eps = norm_cls(eps=0.0)(x)
+    assert not torch.allclose(out_eager, without_eps, **tol), "the epsilon makes no difference here"
 
 
 def _compare(eager, native, act_dtype):
@@ -120,8 +145,11 @@ def test_the_casting_mode_is_observable_in_bf16():
 def test_the_applier_installs_each_familys_casting_mode(spec):
     """Runs on a stand-in for the modeling module, leaving transformers' classes untouched."""
     module = importlib.import_module(spec.modeling_module)
-    staged = SimpleNamespace(__name__=module.__name__, **{name: getattr(module, name) for name in spec.rms_norm})
+    norms = spec.rms_norm + spec.unweighted_rms_norm
+    staged = SimpleNamespace(__name__=module.__name__, **{name: getattr(module, name) for name in norms})
     apply_fused_modules(staged, spec, {"rms_norm": True})
+    for name in spec.unweighted_rms_norm:
+        assert getattr(staged, name) is not getattr(module, name), f"{name}: the applier installed no native norm"
     other_mode = "llama" if spec.rms_norm_casting_mode == "gemma" else "gemma"
     torch.manual_seed(0)
     x = (torch.randn(64, 96) * 3).to(torch.bfloat16)

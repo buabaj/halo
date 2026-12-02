@@ -14,6 +14,8 @@ data_archive="/mnt/halo/kit-data-$data_key.tar"
 kept="/mnt/halo/kit-results/$name"
 
 mkdir -p "$root" "$kept"
+# Modal's mount leaves out the checkout's symlinks, which git would report as deleted and the kit as a modified head.
+git ls-files --deleted -z | xargs -0 -r git checkout --
 if [ -f "$data_archive" ]; then
     tar -xf "$data_archive" -C "$root"
 fi

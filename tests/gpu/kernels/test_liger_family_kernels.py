@@ -18,6 +18,7 @@ from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 from halo.distributed.expert_parallel.config import EPConfig
 from halo.distributed.expert_parallel.parallelize import apply_ep_layers
 from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
+from halo.models.families.inkling2 import apply_inkling2_patches
 from tests.common.ep_reference import compare_grad, ep_layers
 from tests.common.harness import gpu_test_main, record_check
 from tests.common.inkling2 import TINY_INKLING2_LOOP_TEXT, TINY_INKLING2_TEXT
@@ -113,7 +114,8 @@ def _snapshot_stock_classes(spec) -> dict[str, type]:
     """Captured before any applier runs: one flag swaps both norm roles and the EP check applies ``swiglu`` early, so a
     check capturing its own original afterwards would compare the patched class against itself."""
     module = importlib.import_module(spec.modeling_module)
-    return {name: getattr(module, name) for name in spec.rms_norm + spec.gated_rms_norm + spec.glu_mlp}
+    names = spec.rms_norm + spec.unweighted_rms_norm + spec.gated_rms_norm + spec.glu_mlp
+    return {name: getattr(module, name) for name in names}
 
 
 def _check_norms(spec, originals, device) -> None:
@@ -136,6 +138,16 @@ def _check_norms(spec, originals, device) -> None:
             # Strided, as Laguna's hub modeling code normalizes q/k per head after the head transpose.
             x = torch.randn(BATCH, SEQ, 2, HIDDEN, device=device, dtype=dtype).transpose(1, 2)
             _compare(f"{name}[{dtype}, strided]", _fwd_bwd(reference_norm, x), _fwd_bwd(patched_norm, x), tol)
+
+    for name in spec.unweighted_rms_norm:
+        patched = getattr(module, name)
+        assert patched is not originals[name], f"{name} was not swapped"
+        for dtype, tol in ((torch.float32, TOL_FP32), (torch.bfloat16, TOL_BF16)):
+            torch.manual_seed(SEED)
+            # Block states, [batch, tokens, blocks, hidden], as the block residual and the message read normalize.
+            x = torch.randn(BATCH, SEQ, 4, HIDDEN, device=device, dtype=dtype)
+            reference, fused = (_fwd_bwd(cls(NORM_EPS).to(device), x) for cls in (originals[name], patched))
+            _compare(f"{name}[{dtype}]", reference, fused, tol)
 
 
 def _gated_norm_outputs(norm, x, gate, dy, dtype):
@@ -442,6 +454,9 @@ def run(ctx) -> dict:
                 model_type, tiny_config, ctx.device
             ),
         )
+    # Transformers pins Inkling 2's router and gate weights to fp32, and only the family's patched forwards run them
+    # at the model's dtype.
+    apply_inkling2_patches()
     for model_type, tiny_config in SOFTCAPPED_HEAD_FAMILIES.items():
         record_check(
             checks,

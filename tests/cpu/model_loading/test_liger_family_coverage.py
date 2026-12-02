@@ -190,7 +190,8 @@ def test_every_declared_class_exists(subtests):
     for spec in NATIVE_SPECS:
         with subtests.test(spec.model_types[0]):
             module = importlib.import_module(spec.modeling_module)
-            for name in spec.rms_norm + spec.gated_rms_norm + spec.glu_mlp + spec.causal_lm:
+            roles = spec.rms_norm + spec.unweighted_rms_norm + spec.gated_rms_norm + spec.glu_mlp + spec.causal_lm
+            for name in roles:
                 assert isinstance(getattr(module, name, None), type), (
                     f"{spec.modeling_module} defines no class {name!r}"
                 )
@@ -214,6 +215,30 @@ def test_declared_norms_are_what_the_chosen_liger_variant_computes(spec, dtype):
             f"casting_mode={spec.rms_norm_casting_mode!r}) computes in {dtype} — the swap would "
             f"change the model"
         )
+
+
+def _fp32_unweighted_norm_reference(x: torch.Tensor, eps: float) -> torch.Tensor:
+    return (x.float() * torch.rsqrt(x.float().square().mean(-1, keepdim=True) + eps)).to(x.dtype)
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16], ids=["fp32", "bf16"])
+@pytest.mark.parametrize("spec", [s for s in NATIVE_SPECS if s.unweighted_rms_norm], ids=lambda s: s.model_types[0])
+def test_declared_unweighted_norms_normalize_in_fp32_and_cast_back_once(spec, dtype):
+    """The function torch's fused kernel computes with no weight; any other rounding point would change the model."""
+    module = importlib.import_module(spec.modeling_module)
+    torch.manual_seed(0)
+    x = (torch.randn(3, 5, 16) * 3).to(dtype)
+    for name in spec.unweighted_rms_norm:
+        assert torch.equal(getattr(module, name)(1e-5)(x), _fp32_unweighted_norm_reference(x, 1e-5)), name
+
+
+def test_the_unweighted_check_rejects_a_norm_that_multiplies_in_the_input_dtype():
+    """GLM-5 Next's weightless norm rounds its scale to bf16 before the multiply, so it stays undeclared."""
+    module = importlib.import_module("transformers.models.glm5_next.modeling_glm5_next")
+    torch.manual_seed(0)
+    x = (torch.randn(64, 96) * 3).to(torch.bfloat16)
+    assert not torch.equal(module.Glm5NextTextUnweightedRMSNorm(1e-5)(x), _fp32_unweighted_norm_reference(x, 1e-5))
+    assert not any(spec.unweighted_rms_norm for spec in LIGER_FAMILY_SPECS if "glm5_next" in spec.model_types)
 
 
 @pytest.mark.parametrize("spec", REMOTE_SPECS, ids=lambda s: s.model_types[0])
@@ -516,7 +541,7 @@ def test_the_applier_offers_only_the_roles_the_spec_fills(subtests):
                 upstream = set(inspect.signature(MODEL_TYPE_TO_APPLY_LIGER_FN[spec.model_types[0]]).parameters)
                 assert parameters == upstream, f"{spec.model_types[0]} no longer offers upstream's kernel set"
                 continue
-            assert ("rms_norm" in parameters) == bool(spec.rms_norm or spec.gated_rms_norm)
+            assert ("rms_norm" in parameters) == bool(spec.rms_norm or spec.unweighted_rms_norm or spec.gated_rms_norm)
             assert ("swiglu" in parameters) == bool(spec.glu_mlp)
             assert ("fused_linear_cross_entropy" in parameters) == bool(spec.causal_lm)
 
