@@ -1,6 +1,7 @@
 """Modal jobs that run one shell command in the Halo image from the mounted checkout, git history included: the CPU
-tests and linters without a GPU, and GPU tests, microbenchmarks or reference-kit commands on one H200. Launch from the
-repository root: ``modal run -m mini_profile.dev_app::cpu --command "<command>"`` (or ``::h200``)."""
+tests and linters without a GPU, kernel tests on one L4, and GPU tests, microbenchmarks or reference-kit commands on one
+H200. Launch from the repository root: ``modal run -m mini_profile.dev_app::cpu --command "<command>"`` (or ``::l4``,
+``::h200``)."""
 
 import subprocess
 import sys
@@ -69,6 +70,11 @@ def run_on_h200(command: str) -> dict:
     return _run(command)
 
 
+@app.function(gpu="L4", cpu=8, memory=32768, timeout=40 * 60)
+def run_on_l4(command: str) -> dict:
+    return _run(command)
+
+
 def _report(result: dict) -> None:
     sys.stdout.write(result["output"])
     sys.stdout.write(f"\n[exit {result['exit_code']} after {result['seconds']} s]\n")
@@ -82,3 +88,8 @@ def cpu(command: str) -> None:
 @app.local_entrypoint()
 def h200(command: str) -> None:
     _report(run_on_h200.remote(command))
+
+
+@app.local_entrypoint()
+def l4(command: str) -> None:
+    _report(run_on_l4.remote(command))

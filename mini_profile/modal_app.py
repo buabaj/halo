@@ -77,7 +77,7 @@ profiler_wait: 5
 profiler_warmup: 1
 profiler_active: 3
 profiler_ranks: "0"
-profiler_record_memory_snapshot: true
+profiler_record_memory_snapshot: {memory_snapshot}
 report_mfu_diagnostics: true
 """
 
@@ -314,12 +314,12 @@ def _measure(name: str, seq: int, py_spy: bool = False) -> dict:
     return _finish_launch(name, seq, run_dir, outcome, time.monotonic() - started, watch)
 
 
-def _launch(row: dict, name: str, seq: int, steps: int, extra_config: str = "") -> dict:
+def _launch(row: dict, name: str, seq: int, steps: int, extra_config: str = "", root: Path = REFERENCE_ROOT) -> dict:
     """One launch of the row's training script through the kit's recorder, at batch 1 and ``steps`` steps, from a
-    scratch copy of the row's config with ``extra_config`` appended."""
+    scratch copy of the row's config with ``extra_config`` appended, on the data under ``root``."""
     run_dir = LOCAL_RUNS / name
     run_dir.mkdir(parents=True, exist_ok=True)
-    env = launch_env(REFERENCE_ROOT, row, Point(seq, 1), steps, run_dir)
+    env = launch_env(root, row, Point(seq, 1), steps, run_dir)
     template = (CHECKOUT / row["config"]).read_text()
     config = run_dir / "config.yaml"
     config.write_text(render_config(template, env) + extra_config)
@@ -364,7 +364,8 @@ def profile(head_commit: str) -> dict:
     keep(_measure("baseline-2048", 2048))
     for seq in (1024, 2048):
         name = f"profiled-{seq}"
-        keep(_launch(row, name, seq, _PROFILED_STEPS, _PROFILER_CONFIG.format(output_dir=RESULTS / name / "torch")))
+        extra = _PROFILER_CONFIG.format(output_dir=RESULTS / name / "torch", memory_snapshot="true")
+        keep(_launch(row, name, seq, _PROFILED_STEPS, extra))
     for seq in (16384, 32768, 8192, 4096):
         if time.monotonic() - started > _OPTIONAL_LAUNCH_BUDGET_S:
             report["skipped_for_time"].append(seq)
@@ -373,12 +374,38 @@ def profile(head_commit: str) -> dict:
     return report
 
 
+@app.function(gpu="H200", cpu=8, timeout=25 * 60)
+def profile_lengths(label: str, lengths: list[int], data_archive: str) -> dict:
+    """A profiled launch of the checkout's Halo at each of ``lengths``, without the memory snapshot, on the kit data
+    in the Volume's ``data_archive``. Results go under ``label`` in the results folder."""
+    os.chdir(CHECKOUT)
+    row = load_rows()[ROW]
+    root = LOCAL_RUNS / "reference"
+    root.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["tar", "-xf", str(SCRATCH / data_archive), "-C", str(root)], check=True)
+    report = {
+        "gpu": _query(["nvidia-smi", "--query-gpu=name,driver_version,memory.total", "--format=csv,noheader"]),
+        "cpus_available": len(os.sched_getaffinity(0)),
+        "image": IMAGE_TAG,
+        "halo_files_differing_from_image": _halo_files_differing_from_image(),
+        "launches": [],
+    }
+    for seq in lengths:
+        name = f"{label}/profiled-{seq}"
+        extra = _PROFILER_CONFIG.format(output_dir=RESULTS / name / "torch", memory_snapshot="false")
+        report["launches"].append(_launch(row, name, seq, _PROFILED_STEPS, extra, root))
+        (RESULTS / label / "launches.json").write_text(json.dumps(report, indent=1))
+        volume.commit()
+    return report
+
+
 @app.function(cpu=8, memory=65536, timeout=40 * 60)
-def analyze() -> dict:
-    """Read every profiled launch's trace and memory snapshot on CPU, and run Halo's trace report over the traces."""
+def analyze(label: str = "") -> dict:
+    """Read every profiled launch's trace and memory snapshot under ``label`` on CPU, and run Halo's trace report
+    over the traces."""
     os.chdir(CHECKOUT)
     results = {}
-    for run in sorted(RESULTS.glob("profiled-*")):
+    for run in sorted((RESULTS / label).glob("profiled-*")):
         traces = run / "torch"
         entry: dict = {"files": {path.name: path.stat().st_size for path in sorted(traces.glob("*"))}}
         for trace in sorted(traces.glob("*.trace.json.gz")):
@@ -418,6 +445,13 @@ def profile_step(output: str) -> None:
 
 
 @app.local_entrypoint()
-def analyze_traces(output: str) -> None:
-    """Run :func:`analyze` and write its tables to ``output``."""
-    Path(output).write_text(json.dumps(analyze.remote(), indent=1))
+def profile_head(label: str, lengths: str, data_archive: str, output: str) -> None:
+    """Run :func:`profile_lengths` at the comma-separated ``lengths`` and write its report to ``output``."""
+    report = profile_lengths.remote(label, [int(length) for length in lengths.split(",")], data_archive)
+    Path(output).write_text(json.dumps(report, indent=1))
+
+
+@app.local_entrypoint()
+def analyze_traces(output: str, label: str = "") -> None:
+    """Run :func:`analyze` on the launches under ``label`` and write its tables to ``output``."""
+    Path(output).write_text(json.dumps(analyze.remote(label), indent=1))
