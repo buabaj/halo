@@ -27,6 +27,7 @@ from halo.distributed.pipeline_parallel.model_rules import reject_unsupported_pp
 from halo.distributed.tensor_parallel.parallelize_attention import reject_unshardable_tp_model
 from halo.model_loading.lazy_safetensors.conversion import MergeMessageQueries
 from halo.models.attention.layout import attention_layout, attention_layout_from_config
+from halo.models.families import inkling2
 from halo.models.families.inkling2 import (
     UPSTREAM_LOOP_GET_RELATIVE_DISTANCE,
     UPSTREAM_MESSAGE_ATTENTION_RESIDUAL_FORWARD,
@@ -34,6 +35,8 @@ from halo.models.families.inkling2 import (
     _message_attention_residual_forward,
     _router_forward,
     apply_inkling2_patches,
+    message_gate_layouts,
+    warm_message_gates,
 )
 from halo.models.introspection.loops import layer_passes, parameter_calls
 from halo.models.moe.family_specs import INKLING2, INKLING2_LOOP, find_moe_family_spec
@@ -292,6 +295,22 @@ def test_an_adapter_on_each_message_gate_projection_takes_a_gradient():
     assert adapted == projections, f"premise: adapters on every gate projection, got {sorted(adapted)}"
     untrained = sorted(name for name, grad in adapters.items() if grad is None or not grad.abs().sum() > 0)
     assert not untrained, untrained
+
+
+def test_the_message_gate_warm_up_compiles_each_cuda_layout_once_and_none_off_cuda(monkeypatch):
+    model = _tiny()
+    layout = ((torch.float32,), torch.float32, torch.float32, model.config.hidden_size, model.config.rms_norm_eps)
+    layouts = message_gate_layouts(model)
+    assert layouts == {(torch.device("cpu"), *layout)}
+    assert message_gate_layouts(torch.nn.Linear(2, 2)) == set()
+    calls = []
+    monkeypatch.setattr(inkling2, "warm_message_gate_kernels", lambda *arguments: calls.append(arguments))
+    warm_message_gates(model)
+    assert calls == [], "a CPU gate warmed a kernel"
+    cuda = torch.device("cuda", 0)
+    monkeypatch.setattr(inkling2, "message_gate_layouts", lambda model: {(cuda, *layout)})
+    warm_message_gates(model)
+    assert calls == [(cuda, *layout)]
 
 
 def test_the_balancer_records_each_layers_passes():

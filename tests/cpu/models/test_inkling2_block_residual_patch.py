@@ -17,6 +17,7 @@ from halo.models.families.inkling2 import (
     apply_inkling2_patches,
     attention_residual_layouts,
     warm_attention_residuals,
+    warm_message_gates,
 )
 
 CUDA = torch.device("cuda", 0)
@@ -50,12 +51,12 @@ def test_the_patch_is_the_upstream_residual(num_queries, blocks):
         torch.testing.assert_close(got, want, rtol=1e-5, atol=1e-6)
 
 
-def test_apply_installs_the_residual_patch_and_registers_its_warm_up_once(monkeypatch):
+def test_apply_installs_the_residual_patch_and_registers_the_warm_ups_once(monkeypatch):
     monkeypatch.setattr(kernel_warmups, "_warmups", [])
     apply_inkling2_patches()
     apply_inkling2_patches()
     assert Inkling2BlockAttentionResidual.forward is _block_attention_residual_forward
-    assert kernel_warmups._warmups == [warm_attention_residuals]
+    assert kernel_warmups._warmups == [warm_attention_residuals, warm_message_gates]
 
 
 class _Decoder(torch.nn.Module):

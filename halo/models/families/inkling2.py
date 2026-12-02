@@ -1,7 +1,7 @@
 """Inkling 2's patched forwards, on its classes and on Inkling-2-Mini's copies of them: the router and Mini's message
 gates at the run dtype, the compact relative logits ``inkling2_relative_flex`` reads, short convolutions whose taps
-stop at the start of each packed document, the block attention residual on its kernels and the message one as plain
-matmuls."""
+stop at the start of each packed document, the block attention residual and Mini's message gates on their kernels and
+the message read as plain matmuls."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import transformers.models.inkling2.modeling_inkling2 as inkling2_modeling
 import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop_modeling
 
 from halo.kernels.attention_residual import attention_residual, warm_attention_residual_kernels
+from halo.kernels.message_gate import message_gate_inputs, mix_message, warm_message_gate_kernels
 from halo.models.attention.inkling2_relative_flex import INKLING2_RELATIVE_FLEX
 from halo.models.gradient_checkpointing import patch_layer_forward
 from halo.models.introspection.module_tree import embedding_module
@@ -69,22 +70,17 @@ def _block_attention_residual_forward(self, block_states, partial_block_states):
     return (weights.transpose(-1, -2) @ stacked_states).unbind(-2)
 
 
+def _state_dtype(model: nn.Module) -> torch.dtype | None:
+    """The dtype a decoder's states arrive in, its input embedding's; None for a model that names no embedding."""
+    embedding = embedding_module(model, "input")
+    return None if embedding is None else embedding.weight.dtype
+
+
 def attention_residual_layouts(model: nn.Module) -> set[tuple]:
     """``(device, state dtype, query dtype, most finished blocks, queries, hidden size, norm eps)`` of each block
-    attention residual of ``model``. The states come in the input embedding's dtype."""
-    embedding = embedding_module(model, "input")
-    if embedding is None:
-        return set()
-    return {
-        (
-            module.query.device,
-            embedding.weight.dtype,
-            module.query.dtype,
-            math.ceil(module.config.num_hidden_layers / module.config.n_layers_per_attn_res_block),
-            module.query.numel() // module.query.shape[-1],
-            module.query.shape[-1],
-            module.norm.eps,
-        )
+    attention residual of ``model``."""
+    residuals = [
+        module
         for module in model.modules()
         if isinstance(
             module,
@@ -93,6 +89,22 @@ def attention_residual_layouts(model: nn.Module) -> set[tuple]:
                 inkling2_loop_modeling.Inkling2LoopBlockAttentionResidual,
             ),
         )
+    ]
+    # Read only for a model holding a residual: another family's model may name no input embedding.
+    state_dtype = _state_dtype(model) if residuals else None
+    if state_dtype is None:
+        return set()
+    return {
+        (
+            module.query.device,
+            state_dtype,
+            module.query.dtype,
+            math.ceil(module.config.num_hidden_layers / module.config.n_layers_per_attn_res_block),
+            module.query.numel() // module.query.shape[-1],
+            module.query.shape[-1],
+            module.norm.eps,
+        )
+        for module in residuals
     }
 
 
@@ -112,14 +124,51 @@ def _gate_projection(linear: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
 
 
 def _message_gate_forward(self, hidden_states: torch.Tensor, message: torch.Tensor) -> torch.Tensor:
-    """Inkling-2-Mini's ``(1 - forget) * hidden + gain * message``. Upstream runs the two gate projections on fp32
-    inputs against the weights it pins to fp32, which the run dtype casts."""
+    """Inkling-2-Mini's ``(1 - forget) * hidden + gain * message``, each gate the tanh of a projection of the
+    normalized hidden state and message. On CUDA the projections' input and the mix each run as one kernel per
+    direction (:func:`message_gate_inputs`, :func:`mix_message`); elsewhere the eager form. Upstream runs the two gate
+    projections on fp32 inputs against the weights it pins to fp32, which the run dtype casts."""
+    if hidden_states.is_cuda:
+        gates = self.down_proj(message_gate_inputs(hidden_states, message, self.norm.eps, self.down_proj.weight.dtype))
+        forget = self.forget_gate_proj(gates.to(self.forget_gate_proj.weight.dtype))
+        gain = self.message_gate_proj(gates.to(self.message_gate_proj.weight.dtype))
+        return mix_message(forget, gain, hidden_states, message)
     hidden_states, message = hidden_states.float(), message.float()
     gate_hidden_states = torch.cat([self.norm(hidden_states), self.norm(message)], dim=-1)
     gate_hidden_states = self.down_proj(gate_hidden_states.to(self.down_proj.weight.dtype)).float()
     forget_gate = torch.tanh(_gate_projection(self.forget_gate_proj, gate_hidden_states))
     message_gate = torch.tanh(_gate_projection(self.message_gate_proj, gate_hidden_states))
     return (1 - forget_gate) * hidden_states + message_gate * message
+
+
+def message_gate_layouts(model: nn.Module) -> set[tuple]:
+    """``(device, state dtypes, input dtype, gate dtype, hidden size, norm eps)`` of each message gate of ``model``: its
+    hidden state comes in fp32 or in the decoder's state dtype."""
+    gates = [
+        module for module in model.modules() if isinstance(module, inkling2_loop_modeling.Inkling2LoopMessageGate)
+    ]
+    state_dtype = _state_dtype(model) if gates else None
+    if state_dtype is None:
+        return set()
+    return {
+        (
+            module.down_proj.weight.device,
+            tuple(dict.fromkeys((torch.float32, state_dtype))),
+            module.down_proj.weight.dtype,
+            module.forget_gate_proj.weight.dtype,
+            module.forget_gate_proj.weight.shape[0],
+            module.norm.eps,
+        )
+        for module in gates
+    }
+
+
+def warm_message_gates(model: nn.Module) -> None:
+    """Compile the kernels each CUDA message gate of ``model`` runs, so no step compiles one. Rank-local, no
+    collective."""
+    for device, *layout in sorted(message_gate_layouts(model), key=str):
+        if device.type == "cuda":
+            warm_message_gate_kernels(device, *layout)
 
 
 def _previous_pass_states(self, block_states, partial_block_states, loop_layer_idx) -> torch.Tensor:
@@ -402,6 +451,7 @@ def apply_inkling2_patches() -> None:
         patch_layer_forward(message_residual, _message_attention_residual_forward)
         patch_layer_forward(message_gate, _message_gate_forward)
     register_kernel_warmup(warm_attention_residuals)
+    register_kernel_warmup(warm_message_gates)
     # A later pass hands each looped layer its messages as an fp32 positional input, which one process keeps fp32. The
     # FSDP2 wrap's forward-input cast would round them to the run dtype at every looped layer, so it is left off.
     for name in ("SlidingLoopDecoderLayer", "FullLoopDecoderLayer"):
