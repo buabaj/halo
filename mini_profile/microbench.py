@@ -1,7 +1,7 @@
 """Microbenchmarks of Inkling-2-Mini's small-operator chains at the shapes one training row gives them: transformers'
 eager module against fused candidates, each timed forward and backward for the host time it takes to issue a call, the
-time a call takes end to end, the kernels it launches and how far its values sit from fp64. The candidates here are
-prototypes that decide whether a chain is worth fusing in Halo. Run in the Halo image on one GPU:
+time a call takes end to end, the kernels it launches and how far its values sit from fp64. The Triton and compiled
+candidates defined here are prototypes that decided whether a chain was worth fusing in Halo. Run in the Halo image on one GPU:
 ``python -m mini_profile.microbench --tokens 1024 16384``."""
 
 import argparse
@@ -17,6 +17,8 @@ import triton.language as tl
 from torch.profiler import ProfilerActivity, profile
 from transformers.models.inkling2_loop import modeling_inkling2_loop as mini
 from triton.language.extra.libdevice import tanh
+
+from halo.kernels.fused_glu import GluCombine
 
 # Inkling-2-Mini's shapes and constants (its release config).
 HIDDEN = 2304
@@ -178,6 +180,7 @@ def _chains(tokens: int, device: torch.device) -> list[tuple[str, torch.Tensor, 
             _softcapped_glu_formula,
             {
                 "eager module": lambda gate_up: eager_glu(*gate_up.chunk(2, dim=-1)),
+                "halo fused kernel": GluCombine.softcapped_silu(GATE_SOFTCAP, UP_SOFTCAP).packed,
                 "triton kernel": _SoftcappedGluKernel.apply,
                 "torch.compile": compiled_glu,
             },

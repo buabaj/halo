@@ -11,6 +11,7 @@ import torch.nn.functional as F
 
 from halo.distributed.expert_parallel.moe_layer.expert_lora import ExpertLoraTarget
 from halo.distributed.expert_parallel.moe_layer.shared_experts_layer import EPGroupLimitedMoELayerBase
+from halo.kernels.fused_glu import GluCombine
 from halo.kernels.lowp.frozen_bank import FrozenExpertBank, build_frozen_banks, frozen_bank_grouped_mm
 from halo.models.moe.family_specs import INKLING2, INKLING2_LOOP
 
@@ -21,7 +22,7 @@ _FROZEN_PARTS = ("_frozen_data", "_frozen_scales", "_frozen_global")
 class EPInkling2MoELayer(EPGroupLimitedMoELayerBase):
     """``Inkling2TopKRouter`` selects top-k on ``sigmoid(logits)`` plus ``e_score_correction_bias``, renormalizes the
     unbiased scores and scales them by ``route_scale``: the group-limited template at one group. The expert activation
-    takes gate and up together, so it is latched as the combine. Experts are bf16 parameters, or, under
+    takes gate and up together, so its fused form is latched as the combine. Experts are bf16 parameters, or, under
     ``frozen_quantized_experts``, frozen banks in the release's NVFP4/MXFP8 layout."""
 
     HF_MODULE_NAMES = ("Inkling2SparseMoeBlock",)
@@ -38,10 +39,12 @@ class EPInkling2MoELayer(EPGroupLimitedMoELayerBase):
             return F.linear(self._router_input(flat).float(), self.gate.weight.float())
 
     def _adopt_expert_compute(self, original_layer: nn.Module, experts: nn.Module) -> None:
-        """``Inkling2SoftcappedSwiGLU(gate, up)`` is the whole combine. The latch takes the bound ``forward``: assigning
-        the module would register it as a submodule and leave the class-level ``None`` latch in place."""
+        """``Inkling2SoftcappedSwiGLU(gate, up)`` is the whole combine: the fused kernel's softcapped mode at the
+        module's two caps, which computes in fp32 and rounds once as the module does."""
         self.act_fn = experts.act_fn
-        self._fused_glu_mul = experts.act_fn.forward
+        self._fused_glu_mul = GluCombine.softcapped_silu(
+            experts.act_fn.gate_softcap.softcap, experts.act_fn.up_softcap.softcap
+        )
 
     def _adopt_expert_params(self, experts: nn.Module, weights_already_sharded: bool = False) -> None:
         slots = self.FAMILY.frozen_expert_slots
