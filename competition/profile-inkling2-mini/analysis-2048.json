@@ -5514,6 +5514,385 @@
     "calls": 1.0,
     "host_ms": 0.007
    }
+  ],
+  "backward_by_forward_component": [
+   {
+    "name": "block residual",
+    "gpu_ms": 74.961,
+    "launches": 2070.0
+   },
+   {
+    "name": "attention projections, clips, convolutions and bias",
+    "gpu_ms": 65.112,
+    "launches": 7332.0
+   },
+   {
+    "name": "attention kernel",
+    "gpu_ms": 62.802,
+    "launches": 240.0
+   },
+   {
+    "name": "message read and gates",
+    "gpu_ms": 51.965,
+    "launches": 4500.0
+   },
+   {
+    "name": "expert GEMMs",
+    "gpu_ms": 46.561,
+    "launches": 192.0
+   },
+   {
+    "name": "expert routing, activation and combine",
+    "gpu_ms": 42.311,
+    "launches": 1776.0
+   },
+   {
+    "name": "head and loss",
+    "gpu_ms": 9.93,
+    "launches": 9.0
+   },
+   {
+    "name": "other",
+    "gpu_ms": 5.836,
+    "launches": 411.0
+   },
+   {
+    "name": "layer convolutions",
+    "gpu_ms": 5.609,
+    "launches": 672.0
+   },
+   {
+    "name": "layer norms",
+    "gpu_ms": 3.06,
+    "launches": 166.0
+   },
+   {
+    "name": "(no forward operator recorded)",
+    "gpu_ms": 0.338,
+    "launches": 240.0
+   }
+  ],
+  "backward_by_forward_module": [
+   {
+    "name": "EPInkling2LoopMoELayer",
+    "gpu_ms": 74.093,
+    "launches": 1632.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention",
+    "gpu_ms": 57.364,
+    "launches": 840.0
+   },
+   {
+    "name": "Inkling2LoopBlockAttentionResidual",
+    "gpu_ms": 43.213,
+    "launches": 1005.0
+   },
+   {
+    "name": "Inkling2LoopBlockAttentionResidual > Inkling2LoopUnweightedRMSNorm",
+    "gpu_ms": 30.868,
+    "launches": 1045.0
+   },
+   {
+    "name": "Inkling2LoopMessageGate > Inkling2LoopUnweightedRMSNorm",
+    "gpu_ms": 23.961,
+    "launches": 2304.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention",
+    "gpu_ms": 15.154,
+    "launches": 168.0
+   },
+   {
+    "name": "EPInkling2LoopMoELayer > Inkling2LoopSoftcap",
+    "gpu_ms": 14.778,
+    "launches": 336.0
+   },
+   {
+    "name": "Inkling2LoopMessageGate",
+    "gpu_ms": 14.44,
+    "launches": 1384.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopQueryProjection > Inkling2LoopScaledL2Clip",
+    "gpu_ms": 8.207,
+    "launches": 720.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Linear",
+    "gpu_ms": 7.268,
+    "launches": 2.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Inkling2LoopModel > Inkling2LoopTextModel > Inkling2LoopMessageAttentionResidual",
+    "gpu_ms": 6.846,
+    "launches": 260.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopRelativePositionBias",
+    "gpu_ms": 6.265,
+    "launches": 80.0
+   },
+   {
+    "name": "Inkling2LoopShortConvolution",
+    "gpu_ms": 5.609,
+    "launches": 672.0
+   },
+   {
+    "name": "(no module)",
+    "gpu_ms": 5.156,
+    "launches": 401.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Inkling2LoopModel > Inkling2LoopTextModel > Inkling2LoopMessageAttentionResidual > Inkling2LoopUnweightedRMSNorm",
+    "gpu_ms": 4.749,
+    "launches": 264.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopKeyValueProjection > Linear > Linear",
+    "gpu_ms": 3.745,
+    "launches": 500.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopKeyValueProjection > Inkling2LoopDynamicShortConvolution",
+    "gpu_ms": 3.684,
+    "launches": 240.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopGatedOutputProjection",
+    "gpu_ms": 3.507,
+    "launches": 240.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopQueryProjection > Linear > Linear",
+    "gpu_ms": 3.16,
+    "launches": 320.0
+   },
+   {
+    "name": "Inkling2LoopRMSNorm",
+    "gpu_ms": 3.044,
+    "launches": 165.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopGatedOutputProjection > Linear > Linear",
+    "gpu_ms": 2.994,
+    "launches": 240.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopKeyValueProjection > Inkling2LoopL2Clip",
+    "gpu_ms": 2.888,
+    "launches": 680.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Inkling2LoopSoftcap",
+    "gpu_ms": 2.657,
+    "launches": 3.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopKeyValueProjection > Inkling2LoopUnweightedRMSNorm",
+    "gpu_ms": 2.559,
+    "launches": 520.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopKeyValueProjection > Inkling2LoopShortConvolution",
+    "gpu_ms": 2.317,
+    "launches": 560.0
+   },
+   {
+    "name": "Inkling2LoopMessageGate > Linear",
+    "gpu_ms": 1.97,
+    "launches": 288.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopRelativePositionBias > Inkling2LoopScaledL2Clip",
+    "gpu_ms": 1.854,
+    "launches": 720.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopGatedOutputProjection > Linear",
+    "gpu_ms": 1.728,
+    "launches": 80.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopRelativePositionBias > Linear > Linear",
+    "gpu_ms": 1.708,
+    "launches": 280.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopRelativePositionBias",
+    "gpu_ms": 1.25,
+    "launches": 16.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopQueryProjection > Inkling2LoopLogScaledL2Clip > Inkling2LoopL2Clip",
+    "gpu_ms": 1.231,
+    "launches": 120.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopKeyValueProjection > Linear > Linear",
+    "gpu_ms": 0.809,
+    "launches": 112.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopGatedOutputProjection",
+    "gpu_ms": 0.702,
+    "launches": 48.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopQueryProjection > Linear > Linear",
+    "gpu_ms": 0.63,
+    "launches": 64.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopQueryProjection",
+    "gpu_ms": 0.611,
+    "launches": 40.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopGatedOutputProjection > Linear > Linear",
+    "gpu_ms": 0.596,
+    "launches": 48.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopKeyValueProjection > Inkling2LoopL2Clip",
+    "gpu_ms": 0.57,
+    "launches": 136.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration",
+    "gpu_ms": 0.561,
+    "launches": 1.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopKeyValueProjection > Inkling2LoopUnweightedRMSNorm",
+    "gpu_ms": 0.511,
+    "launches": 104.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Linear",
+    "gpu_ms": 0.507,
+    "launches": 80.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopKeyValueProjection",
+    "gpu_ms": 0.498,
+    "launches": 80.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Inkling2LoopModel > Inkling2LoopTextModel > Inkling2LoopBlockAttentionResidual > Inkling2LoopUnweightedRMSNorm",
+    "gpu_ms": 0.463,
+    "launches": 11.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Inkling2LoopModel > Inkling2LoopTextModel > Inkling2LoopBlockAttentionResidual",
+    "gpu_ms": 0.416,
+    "launches": 9.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopQueryProjection > Inkling2LoopLogScaledL2Clip > Inkling2LoopLogScale",
+    "gpu_ms": 0.381,
+    "launches": 24.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopQueryProjection > Inkling2LoopLogScaledL2Clip",
+    "gpu_ms": 0.348,
+    "launches": 24.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopGatedOutputProjection > Linear",
+    "gpu_ms": 0.344,
+    "launches": 16.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopRelativePositionBias > Linear > Linear",
+    "gpu_ms": 0.341,
+    "launches": 56.0
+   },
+   {
+    "name": "(no forward operator recorded)",
+    "gpu_ms": 0.338,
+    "launches": 240.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopRelativePositionBias > Inkling2LoopLogScaledL2Clip > Inkling2LoopL2Clip",
+    "gpu_ms": 0.297,
+    "launches": 120.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopQueryProjection > Linear",
+    "gpu_ms": 0.219,
+    "launches": 40.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopKeyValueProjection > Linear",
+    "gpu_ms": 0.201,
+    "launches": 80.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopQueryProjection",
+    "gpu_ms": 0.121,
+    "launches": 8.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Inkling2LoopModel > Inkling2LoopTextModel",
+    "gpu_ms": 0.119,
+    "launches": 9.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Linear",
+    "gpu_ms": 0.101,
+    "launches": 16.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopKeyValueProjection",
+    "gpu_ms": 0.1,
+    "launches": 16.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopKeyValueProjection > Inkling2LoopDynamicShortConvolution > Linear",
+    "gpu_ms": 0.097,
+    "launches": 16.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopRelativePositionBias > Inkling2LoopLogScaledL2Clip > Inkling2LoopLogScale",
+    "gpu_ms": 0.073,
+    "launches": 24.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopRelativePositionBias > Inkling2LoopLogScaledL2Clip",
+    "gpu_ms": 0.069,
+    "launches": 24.0
+   },
+   {
+    "name": "Inkling2LoopSlidingAttention > Inkling2LoopRelativePositionBias > Linear",
+    "gpu_ms": 0.063,
+    "launches": 40.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopKeyValueProjection > Linear",
+    "gpu_ms": 0.052,
+    "launches": 16.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopQueryProjection > Linear",
+    "gpu_ms": 0.044,
+    "launches": 8.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > Inkling2LoopModel > Inkling2LoopTextModel > Inkling2LoopRMSNorm",
+    "gpu_ms": 0.015,
+    "launches": 1.0
+   },
+   {
+    "name": "Inkling2LoopFullAttention > Inkling2LoopRelativePositionBias > Linear",
+    "gpu_ms": 0.013,
+    "launches": 8.0
+   },
+   {
+    "name": "PeftModelForCausalLM > LoraModel > Inkling2LoopForConditionalGeneration > LigerCrossEntropyLoss",
+    "gpu_ms": 0.005,
+    "launches": 4.0
+   }
   ]
  },
  "memory": {

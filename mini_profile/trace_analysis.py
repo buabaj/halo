@@ -1,5 +1,6 @@
 """Read one torch profiler Chrome trace of training steps into numbers: where each step's wall time goes, how busy
-the GPU is, and which modules, autograd nodes, operators and kernels the GPU and the host spend it in."""
+the GPU is, and which modules, autograd nodes, operators and kernels the GPU and the host spend it in. A backward
+kernel is also charged to the module whose forward operator built its autograd node."""
 
 import gzip
 import json
@@ -17,6 +18,8 @@ _CHECKPOINT_NODE = f"{_AUTOGRAD_PREFIX}CheckpointFunctionBackward"
 _MODULE_PREFIX = "nn.Module: "
 _INSTANCE_SUFFIX = re.compile(r"_\d+$")
 _SYNC_CALLS = ("cudaStreamSynchronize", "cudaDeviceSynchronize", "cudaEventSynchronize")
+# The profiler joins a forward operator to the autograd node it built with a flow of this category.
+_FORWARD_BACKWARD_FLOW = "fwdbwd"
 _TABLE_ROWS = 150
 
 
@@ -73,11 +76,14 @@ class _Nest:
         return own
 
 
-def _load_spans(path: Path) -> dict[str, list[_Span]]:
+def _load_events(path: Path) -> tuple[dict[str, list[_Span]], list[tuple[tuple[int, float], tuple[int, float]]]]:
+    """The trace's complete events by category, and each forward-to-backward flow as the ``(thread, time)`` of the
+    forward operator and of the autograd node it built."""
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt") as handle:
         events = json.load(handle)["traceEvents"]
     by_category: dict[str, list[_Span]] = defaultdict(list)
+    flow_ends: dict[object, dict[str, tuple[int, float]]] = defaultdict(dict)
     for event in events:
         if event.get("ph") == "X" and "dur" in event:
             start, category = float(event["ts"]), event.get("cat", "")
@@ -86,7 +92,10 @@ def _load_spans(path: Path) -> dict[str, list[_Span]]:
             by_category[category].append(
                 _Span(event["name"], start, start + float(event["dur"]), event.get("tid", 0), args)
             )
-    return by_category
+        elif event.get("cat") == _FORWARD_BACKWARD_FLOW and event.get("ph") in ("s", "f"):
+            flow_ends[event["id"]][event["ph"]] = (event.get("tid", 0), float(event["ts"]))
+    flows = [(ends["s"], ends["f"]) for ends in flow_ends.values() if len(ends) == 2]
+    return by_category, flows
 
 
 def _union_length(intervals: list[tuple[float, float]]) -> float:
@@ -138,8 +147,11 @@ def summarize_trace(path: Path, layer_class: str, components: list[tuple[str, st
     of GPU and host time by module path (rooted at the first class matching ``layer_class``), by autograd node, by
     operator with its input shapes, by kernel, by Python frame and by CUDA runtime call. ``components`` names
     regular expressions, tried in order against a kernel's phase, module path, operator and autograd node, or
-    against a module's or a node's own; the ``components`` table adds GPU time and host self time under each."""
-    spans = _load_spans(path)
+    against a module's or a node's own; the ``components`` table adds GPU time and host self time under each.
+    ``backward_by_forward_module`` and ``backward_by_forward_component`` charge each kernel an autograd node launched
+    to the module path of the forward operator that built the node, and to the component that path and the node's
+    own name match."""
+    spans, flows = _load_events(path)
     annotations = spans["user_annotation"]
     steps = sorted((span for span in annotations if span.name.startswith(_STEP_PREFIX)), key=lambda span: span.start)
     if not steps:
@@ -155,6 +167,11 @@ def summarize_trace(path: Path, layer_class: str, components: list[tuple[str, st
     runtime_calls = [span for category in _LAUNCH_CATEGORIES for span in spans[category]]
     launches = {span.args["correlation"]: span for span in runtime_calls if "correlation" in span.args}
     gpu_spans = [span for category in _GPU_CATEGORIES for span in spans[category]]
+    # Each autograd node span, by thread and position in its thread's nest, to where its forward operator ran.
+    forward_of_node: dict[tuple[int, int], tuple[int, float]] = {}
+    for forward, (node_tid, node_time) in flows:
+        if node_tid in nodes and (chain := nodes[node_tid].chain(node_time)):
+            forward_of_node[(node_tid, chain[-1])] = forward
     main_phases = {
         "optimizer": [span for span in annotations if span.name.startswith("Optimizer.step#")],
         "zero_grad": [span for span in annotations if span.name.startswith("Optimizer.zero_grad#")],
@@ -187,6 +204,8 @@ def summarize_trace(path: Path, layer_class: str, components: list[tuple[str, st
             "runtime_calls",
             "syncs",
             "components",
+            "backward_modules",
+            "backward_components",
         )
     }
     for step in steps:
@@ -251,6 +270,16 @@ def summarize_trace(path: Path, layer_class: str, components: list[tuple[str, st
             if launch.tid in nodes and (chain := nodes[launch.tid].chain(launch.start)):
                 node_name = nodes[launch.tid].spans[chain[-1]].name.removeprefix(_AUTOGRAD_PREFIX)
                 tables["autograd_nodes"][node_name]["gpu_ms"] += milliseconds
+                if nodes[launch.tid].spans[chain[-1]].name != _CHECKPOINT_NODE:
+                    built_in, built_by = "(no forward operator recorded)", "(no forward operator recorded)"
+                    forward = forward_of_node.get((launch.tid, chain[-1]))
+                    if forward is not None and forward[0] in modules:
+                        nest = modules[forward[0]]
+                        built_in = _module_path(nest, nest.chain(forward[1]), root)
+                        built_by = _component(rules, "forward", built_in, node=node_name)
+                    for table, key in (("backward_modules", built_in), ("backward_components", built_by)):
+                        tables[table][key]["gpu_ms"] += milliseconds
+                        tables[table][key]["launches"] += 1
             if launch.tid in operators and (chain := operators[launch.tid].chain(launch.start)):
                 operator = operators[launch.tid].spans[chain[-1]]
                 operator_name = f"{operator.name} {operator.args.get('Input Dims', '')}"[:160]
@@ -321,6 +350,8 @@ def summarize_trace(path: Path, layer_class: str, components: list[tuple[str, st
         "modules_by_host": _top(tables["modules"], "host_self_ms"),
         "autograd_nodes_by_gpu": _top(tables["autograd_nodes"], "gpu_ms"),
         "autograd_nodes_by_host": _top(tables["autograd_nodes"], "host_self_ms"),
+        "backward_by_forward_module": _top(tables["backward_modules"], "gpu_ms"),
+        "backward_by_forward_component": _top(tables["backward_components"], "gpu_ms"),
         "operators_by_gpu": _top(tables["operators"], "gpu_ms"),
         "kernels_by_gpu": _top(tables["kernels"], "gpu_ms"),
         "python_frames_by_host": _top(tables["python_frames"], "host_self_ms"),

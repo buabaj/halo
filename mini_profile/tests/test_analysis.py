@@ -56,6 +56,9 @@ def _write_trace(path):
         _launch(5, 850, _MAIN),
         _kernel(5, 860, 30, name="adam"),
         _event("cuda_runtime", "cudaStreamSynchronize", 90, 5),
+        # The matmul node was built by the attention's matmul in the recompute; the add node has no recorded operator.
+        {"ph": "s", "cat": "fwdbwd", "name": "fwdbwd", "id": 9, "ts": 345, "tid": _ENGINE},
+        {"ph": "f", "cat": "fwdbwd", "name": "fwdbwd", "id": 9, "ts": 470, "tid": _ENGINE, "bp": "e"},
     ]
     with gzip.open(path, "wt") as handle:
         json.dump({"traceEvents": events}, handle)
@@ -102,6 +105,14 @@ def test_tables_name_the_module_path_from_the_layer_and_count_recompute_calls(tm
         "CheckpointFunctionBackward": 0.04,
         "AddBackward0": 0.01,
     }
+    assert summary["backward_by_forward_module"] == [
+        {"name": "DecoderLayer > Attention", "gpu_ms": 0.1, "launches": 1.0},
+        {"name": "(no forward operator recorded)", "gpu_ms": 0.01, "launches": 1.0},
+    ]
+    assert summary["backward_by_forward_component"] == [
+        {"name": "matmul backward", "gpu_ms": 0.1, "launches": 1.0},
+        {"name": "(no forward operator recorded)", "gpu_ms": 0.01, "launches": 1.0},
+    ]
     assert summary["operators_by_gpu"][0] == {"name": "aten::mm [[4, 8], [8, 16]]", "gpu_ms": 0.12, "launches": 1.0}
     assert summary["kernels_by_gpu"][0] == {"name": "gemm", "gpu_ms": 0.27, "calls": 4.0}
     assert summary["syncs_by_module"][0]["name"] == "cudaStreamSynchronize in DecoderLayer > Attention"

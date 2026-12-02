@@ -87,7 +87,32 @@ GPU time per step, summed over the 48 layer calls and their recompute and backwa
 | Norms, layer glue and the rest | 9.5 ms | 2.0% | 6.3 ms | 1,640 |
 | Total | 468.8 ms | 100% | 333.4 ms | 41,813 |
 
-The expert GEMMs take 0.37 ms a call and grow by a third when the row doubles, so they are bound by reading the expert weights and not by the tokens. The first row is the backward of every small operator in the layers, which the trace cannot assign to a module because autograd nodes carry no module name.
+The expert GEMMs take 0.37 ms a call and grow by a third when the row doubles, so they are bound by reading the expert weights and not by the tokens. The first row is the backward of every small operator in the layers. That table could not assign it to a module, because autograd nodes carry no module name.
+
+A second pass over the same traces, on 2 December, follows the profiler's link from each autograd node to the forward operator that built it, and charges the node's kernels to that operator's module. All but 0.3 ms of the backward's GPU time resolves. With the backward assigned, each component's GPU time covers its forward, its recompute and its backward:
+
+| Component | GPU at 1,024 | Share | Added by 1,024 more tokens | Share of the added time |
+|---|---|---|---|---|
+| Expert GEMMs | 105.6 ms | 22.5% | 35.2 ms | 10.6% |
+| Attention projections, clips, convolutions and bias | 78.1 ms | 16.7% | 54.5 ms | 16.3% |
+| Block residual | 65.7 ms | 14.0% | 59.2 ms | 17.7% |
+| Expert routing, activation and combine | 61.5 ms | 13.1% | 48.8 ms | 14.6% |
+| Message read and gates | 59.1 ms | 12.6% | 45.0 ms | 13.5% |
+| Attention kernel | 57.7 ms | 12.3% | 62.6 ms | 18.8% |
+| Head and loss | 10.0 ms | 2.1% | 10.4 ms | 3.1% |
+| Layer convolutions | 8.2 ms | 1.7% | 6.8 ms | 2.0% |
+| LoRA adapters, optimizer, norms, glue and the rest | 23.0 ms | 4.9% | 10.9 ms | 3.3% |
+| Total | 468.8 ms | 100% | 333.4 ms | 100% |
+
+The block residual is the largest component that is not a matmul or the attention kernel. Three chains inside these components stand out when the module table is read by class:
+
+| Chain | Added by 1,024 more tokens | Share | Of it backward |
+|---|---|---|---|
+| `Inkling2LoopUnweightedRMSNorm`, in the block residual, the message gates and the message read | 45.9 ms | 13.8% | 29.5 ms |
+| The two softcaps of the expert activation | 17.7 ms | 5.3% | 7.2 ms |
+| The L2 clips and log scales of the query, key and bias projections | 11.5 ms | 3.4% | 6.5 ms |
+
+The softcap row counts the `Inkling2LoopSoftcap` modules alone. The sigmoid, the products and the casts of the same activation run in the expert layer's own frame, where the trace cannot tell them from routing and combine.
 
 On the host side the profiled self time is led by the attention projections, clips, convolutions and bias (31%), the backward of small operators (30%), expert routing (12%) and the message read and gates (10%).
 
@@ -185,5 +210,5 @@ None of these was implemented.
 ## Files
 
 - `launches.json`: every launch's outcome, step times, losses, memory and `nvidia-smi` utilization.
-- `analysis-1024.json` and `analysis-2048.json`: the trace tables, the memory snapshot at its peak and the first rows of the TraceLens workbook that `halo run trace-report` wrote.
+- `analysis-1024.json` and `analysis-2048.json`: the trace tables, the memory snapshot at its peak and the first rows of the TraceLens workbook that `halo run trace-report` wrote. The tables `backward_by_forward_component` and `backward_by_forward_module` were added on 2 December from the same traces.
 - The traces, snapshots and workbooks are on the Modal Volume `confessions` under `/mini-profile/`.
