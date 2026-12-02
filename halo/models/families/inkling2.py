@@ -1,7 +1,7 @@
 """Inkling 2's patched forwards, on its classes and on Inkling-2-Mini's copies of them: the router and Mini's message
 gates at the run dtype, the compact relative logits ``inkling2_relative_flex`` reads, short convolutions whose taps
-stop at the start of each packed document, the block attention residual and Mini's message gates on their kernels and
-the message read as plain matmuls."""
+stop at the start of each packed document, the block attention residual, the short convolution and Mini's message
+gates on their kernels, and the message read as plain matmuls."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop
 
 from halo.kernels.attention_residual import attention_residual, warm_attention_residual_kernels
 from halo.kernels.message_gate import message_gate_inputs, mix_message, warm_message_gate_kernels
+from halo.kernels.short_convolution import short_convolution, warm_short_convolution_kernels
 from halo.models.attention.inkling2_relative_flex import INKLING2_RELATIVE_FLEX
 from halo.models.gradient_checkpointing import patch_layer_forward
 from halo.models.introspection.module_tree import embedding_module
@@ -167,6 +168,38 @@ def message_gate_layouts(model: nn.Module) -> set[tuple]:
     }
 
 
+def short_convolution_layouts(model: nn.Module) -> set[tuple]:
+    """``(device, state dtype, weight dtype, channels, taps)`` of each static short convolution of ``model``."""
+    convolutions = [
+        module
+        for module in model.modules()
+        if isinstance(
+            module, (inkling2_modeling.Inkling2ShortConvolution, inkling2_loop_modeling.Inkling2LoopShortConvolution)
+        )
+    ]
+    state_dtype = _state_dtype(model) if convolutions else None
+    if state_dtype is None:
+        return set()
+    return {
+        (
+            module.conv1d.weight.device,
+            state_dtype,
+            module.conv1d.weight.dtype,
+            module.conv1d.weight.shape[0],
+            module.conv_kernel_size,
+        )
+        for module in convolutions
+    }
+
+
+def warm_short_convolutions(model: nn.Module) -> None:
+    """Compile the kernels each CUDA short convolution of ``model`` runs, so no step compiles one. Rank-local, no
+    collective."""
+    for device, *layout in sorted(short_convolution_layouts(model), key=str):
+        if device.type == "cuda":
+            warm_short_convolution_kernels(device, *layout)
+
+
 def warm_message_gates(model: nn.Module) -> None:
     """Compile the kernels each CUDA message gate of ``model`` runs, so no step compiles one. Rank-local, no
     collective."""
@@ -313,13 +346,18 @@ def _layer_crossing_taps(convolution, hidden_states: torch.Tensor) -> tuple[tupl
 
 
 def _short_convolution_forward(upstream):
-    """On a packed row, the upstream convolution less the taps that reach into the previous document; a row holding
-    one document runs the upstream forward."""
+    """On a packed row, the upstream convolution less the taps that reach into the previous document. A full-sequence
+    row holding one document runs the convolution, its residual and its scale as one kernel per direction on CUDA
+    (:func:`short_convolution`), and the upstream forward off CUDA, under autocast, under a cache or with what the
+    kernel does not read (a bias, ``seq_idx``)."""
 
     @takes_legacy_cache_names
     def forward(self, hidden_states, dynamic_input=None, cache=None, conv_mask=None, cache_offset=0, **kwargs):
         taps = () if cache is not None else _layer_crossing_taps(self, hidden_states)
         if not taps:
+            fusable = cache is None and self.conv1d.bias is None and kwargs.get("seq_idx") is None
+            if fusable and _uses_kernels(hidden_states):
+                return short_convolution(hidden_states, self.conv1d.weight.squeeze(1), conv_mask)
             return upstream(
                 self,
                 hidden_states,
@@ -456,6 +494,7 @@ def apply_inkling2_patches() -> None:
         patch_layer_forward(message_gate, _message_gate_forward)
     register_kernel_warmup(warm_attention_residuals)
     register_kernel_warmup(warm_message_gates)
+    register_kernel_warmup(warm_short_convolutions)
     # A later pass hands each looped layer its messages as an fp32 positional input, which one process keeps fp32. The
     # FSDP2 wrap's forward-input cast would round them to the run dtype at every looped layer, so it is left off.
     for name in ("SlidingLoopDecoderLayer", "FullLoopDecoderLayer"):

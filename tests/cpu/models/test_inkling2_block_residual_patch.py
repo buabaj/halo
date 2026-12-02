@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 import torch
-from transformers.models.inkling2.modeling_inkling2 import Inkling2BlockAttentionResidual
+from transformers.models.inkling2.modeling_inkling2 import Inkling2BlockAttentionResidual, Inkling2ShortConvolution
 
 from halo.models import kernel_warmups
 from halo.models.families import inkling2
@@ -16,13 +16,16 @@ from halo.models.families.inkling2 import (
     _block_attention_residual_forward,
     apply_inkling2_patches,
     attention_residual_layouts,
+    short_convolution_layouts,
     warm_attention_residuals,
     warm_message_gates,
+    warm_short_convolutions,
 )
 
 CUDA = torch.device("cuda", 0)
 HIDDEN = 64
 LAYERS, LAYERS_PER_BLOCK = 48, 6
+TAPS = 4
 # Inkling-2-Small's 48 layers in blocks of 6: the final residual reads all eight finished blocks.
 BLOCK_COUNTS = (0, 1, 8)
 
@@ -56,7 +59,7 @@ def test_apply_installs_the_residual_patch_and_registers_the_warm_ups_once(monke
     apply_inkling2_patches()
     apply_inkling2_patches()
     assert Inkling2BlockAttentionResidual.forward is _block_attention_residual_forward
-    assert kernel_warmups._warmups == [warm_attention_residuals, warm_message_gates]
+    assert kernel_warmups._warmups == [warm_attention_residuals, warm_message_gates, warm_short_convolutions]
 
 
 class _Decoder(torch.nn.Module):
@@ -73,6 +76,10 @@ class _Decoder(torch.nn.Module):
         self.embed = torch.nn.Embedding(8, HIDDEN, dtype=torch.bfloat16)
         self.residuals = torch.nn.ModuleList(
             Inkling2BlockAttentionResidual(config, num_queries=queries) for queries in (1, 3, 1)
+        )
+        self.convolutions = torch.nn.ModuleList(
+            Inkling2ShortConvolution(channels, TAPS, layer_idx=0, conv_idx=index)
+            for index, channels in enumerate((HIDDEN, HIDDEN // 2, HIDDEN))
         )
 
     def get_input_embeddings(self):
@@ -101,6 +108,24 @@ def test_the_warm_up_compiles_each_cuda_layout_once_and_none_off_cuda(monkeypatc
     assert calls == [
         (CUDA, torch.bfloat16, torch.float32, LAYERS // LAYERS_PER_BLOCK, queries, HIDDEN, 1e-6) for queries in (1, 3)
     ]
+
+
+def test_the_convolution_warm_up_compiles_each_cuda_layout_once_and_none_off_cuda(monkeypatch):
+    model = _Decoder()
+    layouts = short_convolution_layouts(model)
+    assert layouts == {
+        (torch.device("cpu"), torch.bfloat16, torch.float32, channels, TAPS) for channels in (HIDDEN, HIDDEN // 2)
+    }
+    assert short_convolution_layouts(torch.nn.Linear(2, 2)) == set()
+    calls = []
+    monkeypatch.setattr(inkling2, "warm_short_convolution_kernels", lambda *arguments: calls.append(arguments))
+    warm_short_convolutions(model)
+    assert calls == [], "a CPU convolution warmed a kernel"
+    monkeypatch.setattr(
+        inkling2, "short_convolution_layouts", lambda model: {(CUDA, *layout[1:]) for layout in layouts}
+    )
+    warm_short_convolutions(model)
+    assert calls == [(CUDA, torch.bfloat16, torch.float32, channels, TAPS) for channels in (HIDDEN // 2, HIDDEN)]
 
 
 if __name__ == "__main__":

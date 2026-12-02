@@ -14,6 +14,7 @@ from transformers.models.inkling2_loop.modeling_inkling2_loop import Inkling2Loo
 
 from halo.kernels import attention_residual as residual_kernels
 from halo.kernels import message_gate as kernels
+from halo.kernels import short_convolution as convolution_kernels
 from halo.kernels.attention_residual import attention_residual
 from halo.kernels.message_gate import message_gate_inputs, mix_message
 from halo.models.families import inkling2 as family
@@ -49,6 +50,9 @@ DTYPES = (
 _FAMILY_KERNEL_FUNCTIONS = (
     residual_kernels._fwd_kernel,
     residual_kernels._bwd_kernel,
+    convolution_kernels._fwd_kernel,
+    convolution_kernels._state_bwd_kernel,
+    convolution_kernels._weight_bwd_kernel,
     kernels._inputs_fwd_kernel,
     kernels._inputs_bwd_kernel,
     kernels._mix_fwd_kernel,
