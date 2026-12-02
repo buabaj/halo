@@ -20,6 +20,7 @@ from halo.distributed.expert_parallel.parallelize import apply_ep_layers
 from halo.model_loading.liger.family_specs import LIGER_FAMILY_SPECS
 from tests.common.ep_reference import compare_grad, ep_layers
 from tests.common.harness import gpu_test_main, record_check
+from tests.common.inkling2 import TINY_INKLING2_LOOP_TEXT, TINY_INKLING2_TEXT
 from tests.common.liger_appliers import liger_applier
 from tests.common.models import (
     TINY_COHERE2_MOE_CONFIG,
@@ -65,6 +66,15 @@ FUSED_HEAD_FAMILIES = {
     "glm4_moe_lite": TINY_GLM4_MOE_LITE_CONFIG,
     "nemotron_h": TINY_NEMOTRON_H_CONFIG,
 }
+
+# Inkling 2's heads cast their logits to fp32 and softcap them. The kernel reads the same bf16 logits and caps them in
+# fp32 too, so the losses differ by the reduction order alone. At this cap a tiny model's logits saturate, and a loss
+# scored without it sits further off than the tolerance.
+SOFTCAPPED_HEAD_FAMILIES = {
+    "inkling2_text": {**TINY_INKLING2_TEXT, "final_logit_softcapping": 0.05},
+    "inkling2_loop_text": {**TINY_INKLING2_LOOP_TEXT, "final_logit_softcapping": 0.05},
+}
+SOFTCAPPED_LOSS_ATOL = 2e-3
 
 # Keyed by the text model_type: the composite config ignores flat decoder kwargs, so only the text one builds tiny.
 EP_SHARED_EXPERT_FAMILIES = {"qwen3_5_moe_text": TINY_QWEN35_MOE_CONFIG}
@@ -374,7 +384,7 @@ def _check_rope(spec, device) -> None:
     assert not failing, f"rope residuals {failing} exceed {TOL_BF16:.2e}"
 
 
-def _check_fused_head(model_type, tiny_config, device) -> None:
+def _check_fused_head(model_type, tiny_config, device, loss_atol: float = LOSS_ATOL) -> None:
     config = CONFIG_MAPPING[model_type](**{**tiny_config, "attn_implementation": "eager"})
     torch.manual_seed(SEED)
     reference = AutoModelForCausalLM.from_config(config).to(device=device, dtype=torch.bfloat16)
@@ -399,7 +409,7 @@ def _check_fused_head(model_type, tiny_config, device) -> None:
 
     delta = abs(fused_output.loss.item() - reference_output.loss.item())
     log(f"  {model_type}: loss {reference_output.loss.item():.6f} vs {fused_output.loss.item():.6f} (Δ{delta:.2e})")
-    assert delta < LOSS_ATOL, f"{model_type} fused loss differs by {delta:.3e}"
+    assert delta < loss_atol, f"{model_type} fused loss differs by {delta:.3e}"
 
     fused_grads = {name: p.grad for name, p in fused.named_parameters() if p.grad is not None}
     # A parameter the fused head leaves without a gradient would otherwise drop out of the comparison.
@@ -430,6 +440,14 @@ def run(ctx) -> dict:
             f"fused_head[{model_type}]",
             lambda model_type=model_type, tiny_config=tiny_config: _check_fused_head(
                 model_type, tiny_config, ctx.device
+            ),
+        )
+    for model_type, tiny_config in SOFTCAPPED_HEAD_FAMILIES.items():
+        record_check(
+            checks,
+            f"fused_head[{model_type}]",
+            lambda model_type=model_type, tiny_config=tiny_config: _check_fused_head(
+                model_type, tiny_config, ctx.device, SOFTCAPPED_LOSS_ATOL
             ),
         )
 

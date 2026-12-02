@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-"""Liger's fused loss trains the head transform each family declares on its ``HeadTransformSpec``, or refuses it.
-The kernel is Triton-only, so torch computes the same contraction here."""
+"""Liger's fused loss trains the head transform each family declares on its ``HeadTransformSpec``. The kernel is
+Triton-only, so torch computes the same contraction here."""
 
 import types
 
@@ -22,6 +22,7 @@ from tests.common.models import (
     TINY_GLM4_MOE_LITE_CONFIG,
     TINY_NEMOTRON_H_CONFIG,
 )
+from tests.common.tiny_models import TINY_MOE_FAMILIES, TINY_MOE_VLM_FAMILIES, tiny_family_model
 
 # Four times the class default (0.0625), so a stale default would train a different loss.
 LOGIT_SCALE = 0.25
@@ -33,10 +34,24 @@ FAMILIES = {
 }
 
 
-def _torch_fused_loss(hidden_states, lm_head_weight, labels, hidden_size, shift_labels=None, **kwargs):
-    """``LigerForCausalLMLoss``'s contraction on any device."""
+# A tiny model's logits stay within a few units, so a cap this narrow bends most of them.
+SOFTCAP = 0.1
+INKLING2_HEADS = {
+    "inkling2_text": TINY_MOE_FAMILIES["inkling2_text"],
+    "inkling2": TINY_MOE_VLM_FAMILIES["inkling2"],
+    "inkling2_loop_text": TINY_MOE_FAMILIES["inkling2_loop_text"],
+    "inkling2_loop": TINY_MOE_VLM_FAMILIES["inkling2_loop"],
+}
+
+
+def _torch_fused_loss(
+    hidden_states, lm_head_weight, labels, hidden_size, shift_labels=None, final_logit_softcapping=None, **kwargs
+):
+    """``LigerForCausalLMLoss``'s contraction on any device: the softcap on fp32, as its kernel runs it."""
     logits = hidden_states.reshape(-1, hidden_size) @ lm_head_weight.T
-    logits = logits.view(*hidden_states.shape[:-1], -1)
+    logits = logits.view(*hidden_states.shape[:-1], -1).float()
+    if final_logit_softcapping is not None:
+        logits = torch.tanh(logits / final_logit_softcapping) * final_logit_softcapping
     return ForCausalLMLoss(logits, labels, vocab_size=logits.shape[-1], shift_labels=shift_labels, **kwargs)
 
 
@@ -52,7 +67,7 @@ def _tiny_fused_model(family: str, monkeypatch, **overrides):
 
 def _batch(model) -> tuple[torch.Tensor, torch.Tensor]:
     generator = torch.Generator().manual_seed(1)
-    input_ids = torch.randint(0, model.config.vocab_size, (2, 12), generator=generator)
+    input_ids = torch.randint(0, model.lm_head.out_features, (2, 12), generator=generator)
     labels = input_ids.clone()
     labels[:, :3] = -100
     return input_ids, labels
@@ -74,20 +89,59 @@ def test_fused_loss_trains_the_configured_logit_scale(family, monkeypatch):
     torch.testing.assert_close(unfused.loss, native.loss)
 
 
-def test_fused_loss_refuses_a_softcapped_head(monkeypatch):
-    model = _tiny_fused_model("glm4_moe_lite", monkeypatch, final_logit_softcapping=30.0)
+def _tiny_inkling2_head(model_type: str, monkeypatch):
+    torch.manual_seed(0)
+    model = tiny_family_model(INKLING2_HEADS[model_type], overrides={"final_logit_softcapping": SOFTCAP}).train()
+    spec = next(spec for spec in LIGER_FAMILY_SPECS if model_type in spec.model_types)
+    apply_fused_modules_to_model(model, spec, {"fused_linear_cross_entropy": True})
+    monkeypatch.setattr(cross_entropy, "LigerForCausalLMLoss", _torch_fused_loss)
+    return model
+
+
+@pytest.mark.parametrize("model_type", sorted(INKLING2_HEADS))
+def test_fused_loss_trains_inkling2s_softcapped_head(model_type, monkeypatch):
+    """The text head and the multimodal wrapper's own, which the checkpoints load as."""
+    model = _tiny_inkling2_head(model_type, monkeypatch)
     input_ids, labels = _batch(model)
-    with pytest.raises(ValueError, match="fused_linear_cross_entropy: false"):
-        model(input_ids=input_ids, labels=labels)
+    with torch.no_grad():
+        native = type(model).forward(model, input_ids=input_ids, labels=labels)
+        fused = model(input_ids=input_ids, labels=labels)
+        unfused = model(input_ids=input_ids, labels=labels, skip_logits=False)
+    assert native.logits.abs().max() > 0.9 * SOFTCAP, "no logit reaches the cap, so dropping it would go unseen"
+    assert fused.logits is None, "the forward did not take the fused path"
+    torch.testing.assert_close(fused.loss, native.loss)
+    assert torch.equal(unfused.logits, native.logits)
+    assert torch.equal(unfused.loss, native.loss)
 
 
-def test_fused_loss_refuses_a_vocabulary_cut(monkeypatch):
+@pytest.mark.parametrize("model_type", ["inkling2_text", "inkling2_loop"])
+def test_inkling2s_unfused_logits_are_capped_after_the_cast_to_fp32(model_type, monkeypatch):
+    """Capped in bf16 instead, the logits round to a different fp32 value than the head's own."""
+    model = _tiny_inkling2_head(model_type, monkeypatch).to(torch.bfloat16).eval()
+    input_ids, _ = _batch(model)
+    with torch.no_grad():
+        native = type(model).forward(model, input_ids=input_ids)
+        unfused = model(input_ids=input_ids)
+        model.forward = types.MethodType(cross_entropy.build_lce_forward(), model)
+        capped_in_bf16 = model(input_ids=input_ids)
+    assert native.logits.dtype == unfused.logits.dtype == torch.float32
+    assert torch.equal(unfused.logits, native.logits)
+    assert not torch.equal(capped_in_bf16.logits.float(), native.logits), "the cast is not what keeps them equal"
+
+
+def test_fused_loss_scores_the_kept_vocabulary_only(monkeypatch):
     model = _tiny_fused_model("glm4_moe_lite", monkeypatch)
-    truncating = types.SimpleNamespace(transform=lambda config: HeadTransform(vocab_size=config.vocab_size // 2))
+    kept = model.config.vocab_size // 2
+    truncating = types.SimpleNamespace(transform=lambda config: HeadTransform(vocab_size=kept))
     monkeypatch.setattr(cross_entropy, "resolve_head_transform_spec", lambda model_class: truncating)
     input_ids, labels = _batch(model)
-    with pytest.raises(ValueError, match="fused_linear_cross_entropy: false"):
-        model(input_ids=input_ids, labels=labels)
+    labels = labels.where(labels < 0, labels % kept)
+    with torch.no_grad():
+        fused = model(input_ids=input_ids, labels=labels)
+        logits = model.lm_head(model.model(input_ids=input_ids).last_hidden_state)
+    assert fused.logits is None, "the forward did not take the fused path"
+    torch.testing.assert_close(fused.loss, ForCausalLMLoss(logits[..., :kept], labels, vocab_size=kept))
+    assert not torch.isclose(fused.loss, ForCausalLMLoss(logits, labels, vocab_size=logits.shape[-1]))
 
 
 @pytest.mark.parametrize("packed", [False, True], ids=["plain", "packed"])

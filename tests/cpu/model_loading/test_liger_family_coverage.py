@@ -348,7 +348,8 @@ def _declared_head_attributes(spec, head_class_name: str) -> set[str]:
     """Specs resolve by class name, so a bare class of that name stands in for the native or remote head."""
     head_class = type(head_class_name, (), {})
     transform = resolve_head_transform_spec(head_class).transform(CONFIG_MAPPING[spec.model_types[0]]())
-    return {"logit_scale"} if transform.logit_scale is not None else set()
+    declared = {"logit_scale": transform.logit_scale, "logit_softcap": transform.softcap}
+    return {name for name, value in declared.items() if value is not None}
 
 
 def test_declared_heads_do_nothing_the_fused_loss_would_drop(subtests):
@@ -434,6 +435,7 @@ import inspect, sys, torch
 from transformers import AutoModelForCausalLM
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
+from tests.common.inkling2 import TINY_INKLING2_LOOP_TEXT, TINY_INKLING2_TEXT
 from tests.common.liger_appliers import liger_applier
 from tests.common.models import (
     TINY_COHERE2_MOE_CONFIG,
@@ -448,6 +450,8 @@ for model_type, tiny in (
     ("glm4_moe_lite", TINY_GLM4_MOE_LITE_CONFIG),
     ("nemotron_h", TINY_NEMOTRON_H_CONFIG),
     ("qwen4_exp_text", TINY_QWEN4_EXP_CONFIG),
+    ("inkling2_text", {**TINY_INKLING2_TEXT, "final_logit_softcapping": 0.1}),
+    ("inkling2_loop_text", {**TINY_INKLING2_LOOP_TEXT, "final_logit_softcapping": 0.1}),
 ):
     config = CONFIG_MAPPING[model_type](**{**tiny, "attn_implementation": "eager"})
     torch.manual_seed(0)
