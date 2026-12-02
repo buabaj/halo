@@ -402,7 +402,8 @@ def _check_fused_head(model_type, tiny_config, device, loss_atol: float = LOSS_A
     reference = AutoModelForCausalLM.from_config(config).to(device=device, dtype=torch.bfloat16)
     reference.train()
 
-    input_ids = torch.randint(0, config.vocab_size, (BATCH, SEQ), device=device)
+    # Within the head's width, which Inkling 2 cuts below the padded vocabulary.
+    input_ids = torch.randint(0, reference.get_output_embeddings().out_features, (BATCH, SEQ), device=device)
     labels = input_ids.clone()
     reference_output = reference(input_ids=input_ids, labels=labels)
     reference_output.loss.backward()
