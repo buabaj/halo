@@ -1,0 +1,6 @@
+{
+ "head_commit": "c409ad68a4633e748fb846446d80a2b80c30e574",
+ "gpu": "NVIDIA H200",
+ "command": "compare.py measure inkling2-mini-sft-lora-1gpu --point <point>",
+ "launches": []
+}
