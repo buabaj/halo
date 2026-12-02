@@ -124,10 +124,6 @@ def _mix_bwd_kernel(
     tl.store(dmessage_ptr + cells, (grad * gain).to(dmessage_ptr.dtype.element_ty), mask=in_cell)
 
 
-def _requested(ctx, grads: tuple[torch.Tensor, ...]) -> tuple[torch.Tensor | None, ...]:
-    return tuple(grad if needed else None for grad, needed in zip(grads, ctx.needs_input_grad, strict=False))
-
-
 class _GateInputs(torch.autograd.Function):
     @staticmethod
     def forward(ctx, state: torch.Tensor, message: torch.Tensor, eps: float, dtype: torch.dtype) -> torch.Tensor:
@@ -148,7 +144,8 @@ class _GateInputs(torch.autograd.Function):
         _inputs_bwd_kernel[(state.shape[0],)](
             grad_out.contiguous(), state, message, rstd, *grads, state.shape[1], COLUMNS=_INPUT_COLUMNS
         )
-        return (*_requested(ctx, grads), None, None)
+        need_state, need_message, _, _ = ctx.needs_input_grad
+        return grads[0] if need_state else None, grads[1] if need_message else None, None, None
 
 
 class _MessageMix(torch.autograd.Function):
@@ -174,7 +171,7 @@ class _MessageMix(torch.autograd.Function):
         _mix_bwd_kernel[(triton.cdiv(count, _MIX_CELLS),)](
             grad_out.contiguous(), *inputs, *grads, count, CELLS=_MIX_CELLS
         )
-        return _requested(ctx, grads)
+        return tuple(grad if needed else None for grad, needed in zip(grads, ctx.needs_input_grad, strict=True))
 
 
 # Eager under torch.compile, as the kernels are already fused and, traced, the row count would become a graph input.
@@ -198,20 +195,13 @@ def mix_message(
 
 
 def warm_message_gate_kernels(
-    device: torch.device,
-    state_dtypes: tuple[torch.dtype, ...],
-    input_dtype: torch.dtype,
-    gate_dtype: torch.dtype,
-    hidden: int,
-    eps: float,
+    device: torch.device, input_dtype: torch.dtype, gate_dtype: torch.dtype, hidden: int, eps: float
 ) -> None:
-    """Compile the four kernels for a hidden state in each of ``state_dtypes`` and an fp32 message: the gate's input
-    stored in ``input_dtype``, and the mix of gates in ``gate_dtype``. Rank-local."""
-    for state_dtype in state_dtypes:
-        state = torch.zeros(1, hidden, device=device, dtype=state_dtype, requires_grad=True)
-        message = torch.zeros(1, hidden, device=device, requires_grad=True)
-        inputs = message_gate_inputs(state, message, eps, input_dtype)
-        torch.autograd.grad(inputs, (state, message), torch.ones_like(inputs))
-        gates = [torch.zeros(1, hidden, device=device, dtype=gate_dtype, requires_grad=True) for _ in range(2)]
-        mixed = mix_message(*gates, state, message)
-        torch.autograd.grad(mixed, (*gates, state, message), torch.ones_like(mixed))
+    """Compile the four kernels for an fp32 hidden state and message, as the block residual and the message read hand
+    them: the gate's input stored in ``input_dtype``, and the mix of gates in ``gate_dtype``. Rank-local."""
+    state, message = (torch.zeros(1, hidden, device=device, requires_grad=True) for _ in range(2))
+    inputs = message_gate_inputs(state, message, eps, input_dtype)
+    torch.autograd.grad(inputs, (state, message), torch.ones_like(inputs))
+    gates = [torch.zeros(1, hidden, device=device, dtype=gate_dtype, requires_grad=True) for _ in range(2)]
+    mixed = mix_message(*gates, state, message)
+    torch.autograd.grad(mixed, (*gates, state, message), torch.ones_like(mixed))

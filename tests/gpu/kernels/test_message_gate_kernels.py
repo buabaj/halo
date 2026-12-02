@@ -2,7 +2,8 @@
 """Inkling-2-Mini's message-gate kernels against an fp64 copy of the eager gate, forward and backward: the gate's
 normalized input, its mix, and the whole patched gate with its projections' gradients, in the dtypes the decoder hands
 over. Then a run's repeatability, the patch's dispatch, the warm-up's compile count, a negative control, and one
-checkpointed step of the tiny model on these kernels and the attention residual's against its eager step."""
+checkpointed step of the tiny model against its eager step, on the family's kernels as its own warm-ups compiled
+them."""
 
 import copy
 from types import SimpleNamespace
@@ -11,11 +12,13 @@ from unittest import mock
 import torch
 from transformers.models.inkling2_loop.modeling_inkling2_loop import Inkling2LoopMessageGate
 
+from halo.kernels import attention_residual as residual_kernels
 from halo.kernels import message_gate as kernels
 from halo.kernels.attention_residual import attention_residual
 from halo.kernels.message_gate import message_gate_inputs, mix_message
 from halo.models.families import inkling2 as family
 from halo.models.families.inkling2 import _message_gate_forward, apply_inkling2_patches, warm_message_gates
+from halo.models.kernel_warmups import warm_registered_kernels
 from tests.common.harness import gpu_test_main, record_check
 from tests.common.inkling2 import TINY_INKLING2_LOOP_TEXT, excite_messages
 from tests.common.numerics import fro_rel_err
@@ -34,8 +37,23 @@ CONTROL_MARGIN = 10.0
 HIDDENS = (2304, 300)
 # Batch and tokens, down to one row and past one mix tile.
 ROW_SHAPES = ((1, 1), (2, 19), (1, 130))
-# The hidden state's dtype and the gate projections': a looped layer hands fp32 or the run dtype.
-DTYPES = ((torch.float32, torch.bfloat16), (torch.bfloat16, torch.bfloat16), (torch.float32, torch.float32))
+# The hidden state's dtype, the down projection's and the two gate projections': a looped layer hands an fp32 state,
+# and the release pins the gate projections to fp32, which a run dtype casts.
+DTYPES = (
+    (torch.float32, torch.bfloat16, torch.bfloat16),
+    (torch.bfloat16, torch.bfloat16, torch.bfloat16),
+    (torch.float32, torch.float32, torch.float32),
+    (torch.float32, torch.bfloat16, torch.float32),
+)
+# Every kernel a patched Inkling-2-Mini forward launches.
+_FAMILY_KERNEL_FUNCTIONS = (
+    residual_kernels._fwd_kernel,
+    residual_kernels._bwd_kernel,
+    kernels._inputs_fwd_kernel,
+    kernels._inputs_bwd_kernel,
+    kernels._mix_fwd_kernel,
+    kernels._mix_bwd_kernel,
+)
 # The tiny model's step on the kernels against its eager step on CPU, both fp32.
 MODEL_LOSS_TOL = 1e-5
 MODEL_GRAD_TOL = 1e-3
@@ -47,10 +65,12 @@ _KERNEL_FUNCTIONS = (
 )
 
 
-def _gate(hidden: int, gate_dtype: torch.dtype) -> torch.nn.Module:
+def _gate(hidden: int, input_dtype: torch.dtype, gate_dtype: torch.dtype) -> torch.nn.Module:
     config = SimpleNamespace(hidden_size=hidden, rms_norm_eps=EPS, loop_gate_rank=RANK)
     torch.manual_seed(hidden)
-    return Inkling2LoopMessageGate(config).to(DEV, gate_dtype)
+    module = Inkling2LoopMessageGate(config).to(DEV, gate_dtype)
+    module.down_proj.to(input_dtype)
+    return module
 
 
 def _inputs(hidden: int, rows: tuple[int, int], state_dtype: torch.dtype):
@@ -93,15 +113,15 @@ def _assert_within(label, fused, stock, dtypes) -> None:
         assert error <= bound, f"{label}, tensor {index}: {error:.2e} > {bound:.2e}"
 
 
-def check_functions_match_fp64_no_worse_than_eager(state_dtype, gate_dtype) -> None:
+def check_functions_match_fp64_no_worse_than_eager(state_dtype, input_dtype, gate_dtype) -> None:
     for hidden in HIDDENS:
         for rows in ROW_SHAPES:
-            label = f"H={hidden}, rows={rows}, {state_dtype} state, {gate_dtype} gates"
+            label = f"H={hidden}, rows={rows}, {state_dtype} state, {input_dtype} input, {gate_dtype} gates"
             state, message = _inputs(hidden, rows, state_dtype)
             reference = _vjp(lambda *leaves: _eager_inputs(*leaves, torch.float64, torch.float64), state, message)
-            stock = _vjp(lambda *leaves: _eager_inputs(*leaves, torch.float32, gate_dtype), state, message)
-            fused = _vjp(lambda *leaves: message_gate_inputs(*leaves, EPS, gate_dtype), state, message)
-            dtypes = (gate_dtype, state_dtype, torch.float32)
+            stock = _vjp(lambda *leaves: _eager_inputs(*leaves, torch.float32, input_dtype), state, message)
+            fused = _vjp(lambda *leaves: message_gate_inputs(*leaves, EPS, input_dtype), state, message)
+            dtypes = (input_dtype, state_dtype, torch.float32)
             _assert_within(f"inputs, {label}", _errors(fused, reference), _errors(stock, reference), dtypes)
             generator = torch.Generator(device=DEV).manual_seed(7)
             gates = [torch.randn(*rows, hidden, generator=generator, device=DEV).to(gate_dtype) for _ in range(2)]
@@ -131,15 +151,19 @@ def _gate_vjp(function, module, state, message):
     return (out.detach(), *(leaf.grad for leaf in leaves), *(param.grad for param in module.parameters()))
 
 
-def check_the_patched_gate_matches_its_fp64_copy(state_dtype, gate_dtype) -> None:
+def check_the_patched_gate_matches_its_fp64_copy(state_dtype, input_dtype, gate_dtype) -> None:
     for hidden in HIDDENS:
-        module = _gate(hidden, gate_dtype)
+        module = _gate(hidden, input_dtype, gate_dtype)
         state, message = _inputs(hidden, (2, 19), state_dtype)
+        # A looped layer hands its messages as slices of their stack.
+        message = torch.stack([message, -message], dim=-2).unbind(-2)[0]
         with mock.patch.object(family, "mix_message", wraps=mix_message) as fused_mix:
             fused = _gate_vjp(_message_gate_forward, module, state, message)
             assert fused_mix.call_count == 1, "the kernel path did not run"
+            with torch.autocast(DEV, dtype=torch.bfloat16):
+                _message_gate_forward(module, state, message)
             _message_gate_forward(copy.deepcopy(module).cpu(), state.cpu(), message.cpu())
-            assert fused_mix.call_count == 1, "a CPU input ran the kernels"
+            assert fused_mix.call_count == 1, "a call under autocast or a CPU input ran the kernels"
         reference = _gate_vjp(
             lambda gate, *leaves: _eager_gate(gate, *leaves, torch.float64),
             copy.deepcopy(module).double(),
@@ -147,13 +171,13 @@ def check_the_patched_gate_matches_its_fp64_copy(state_dtype, gate_dtype) -> Non
             message,
         )
         stock = _gate_vjp(lambda gate, *leaves: _eager_gate(gate, *leaves, torch.float32), module, state, message)
-        dtypes = (torch.float32, state_dtype, torch.float32, gate_dtype, gate_dtype, gate_dtype)
-        label = f"gate, H={hidden}, {state_dtype} state, {gate_dtype} gates"
+        dtypes = (torch.float32, state_dtype, torch.float32, input_dtype, gate_dtype, gate_dtype)
+        label = f"gate, H={hidden}, {state_dtype} state, {input_dtype} input, {gate_dtype} gates"
         _assert_within(label, _errors(fused, reference), _errors(stock, reference), dtypes)
 
 
 def check_runs_repeat_bitwise() -> None:
-    module = _gate(300, torch.bfloat16)
+    module = _gate(300, torch.bfloat16, torch.bfloat16)
     state, message = _inputs(300, (2, 130), torch.float32)
     first, second = (_gate_vjp(_message_gate_forward, module, state, message) for _ in range(2))
     assert all(torch.equal(a, b) for a, b in zip(first, second, strict=True))
@@ -176,43 +200,38 @@ def check_negative_controls_fail_the_comparison() -> None:
     assert all(error > bound for error in broken[1:]), f"a lost backward scored {broken[1:]}"
 
 
-class _Decoder(torch.nn.Module):
-    def __init__(self, gate: torch.nn.Module, hidden: int):
-        super().__init__()
-        self.embed = torch.nn.Embedding(8, hidden, device=DEV, dtype=torch.bfloat16)
-        self.gate = gate
-
-    def get_input_embeddings(self):
-        return self.embed
-
-
-def _compiled_binaries() -> int:
+def _compiled_binaries(functions) -> int:
     device = torch.cuda.current_device()
-    return sum(len(fn.device_caches[device][0]) for fn in _KERNEL_FUNCTIONS)
+    return sum(len(fn.device_caches[device][0]) for fn in functions)
+
+
+def _clear_kernel_caches(functions) -> None:
+    for fn in functions:
+        fn.device_caches.clear()
 
 
 def check_no_compile_after_the_warm_up() -> None:
     hidden = 300
-    module = _gate(hidden, torch.bfloat16)
-    for fn in _KERNEL_FUNCTIONS:
-        fn.device_caches.clear()
-    warm_message_gates(_Decoder(module, hidden))
-    warm = _compiled_binaries()
+    # The release's layout: a run-dtype down projection in front of fp32 gate projections.
+    module = _gate(hidden, torch.bfloat16, torch.float32)
+    _clear_kernel_caches(_KERNEL_FUNCTIONS)
+    warm_message_gates(torch.nn.ModuleList([module]))
+    warm = _compiled_binaries(_KERNEL_FUNCTIONS)
     assert warm > 0, "the warm-up compiled nothing"
-    for state_dtype in (torch.float32, torch.bfloat16):
-        # Triton specializes an integer argument on divisibility by 16, so 16 rows are in beside the odd count.
-        for rows in ((1, 16), (3, 37), (1, 4096)):
-            _gate_vjp(_message_gate_forward, module, *_inputs(hidden, rows, state_dtype))
-    assert _compiled_binaries() == warm, f"{_compiled_binaries() - warm} binaries compiled after the warm-up"
+    # Triton specializes an integer argument on divisibility by 16, so 16 rows are in beside the odd count.
+    for rows in ((1, 16), (3, 37), (1, 4096)):
+        _gate_vjp(_message_gate_forward, module, *_inputs(hidden, rows, torch.float32))
+    compiled = _compiled_binaries(_KERNEL_FUNCTIONS) - warm
+    assert compiled == 0, f"{compiled} binaries compiled after the warm-up"
     for fn in _KERNEL_FUNCTIONS:
         sizes = [p for p, name in zip(fn.params, fn.arg_names, strict=True) if name in ("width", "count")]
         assert len(sizes) == 1 and not sizes[0].is_constexpr, f"{fn.__name__} compiles per size"
 
 
-def _model_step(model, input_ids, device):
-    """Loss, gradients and how often each kernel entry ran in one reentrant-checkpointed step on ``device``."""
-    model.to(device).zero_grad()
-    input_ids = input_ids.to(device)
+def _model_step(model, input_ids):
+    """Loss, gradients and how often each kernel entry ran in one reentrant-checkpointed step."""
+    model.zero_grad()
+    input_ids = input_ids.to(model.device)
     with (
         mock.patch.object(family, "attention_residual", wraps=attention_residual) as residual,
         mock.patch.object(family, "mix_message", wraps=mix_message) as mix,
@@ -223,7 +242,7 @@ def _model_step(model, input_ids, device):
     return loss.item(), grads, residual.call_count, mix.call_count
 
 
-def check_a_checkpointed_step_runs_on_the_kernels_and_matches_the_eager_model() -> None:
+def check_a_checkpointed_step_runs_on_warmed_kernels_and_matches_the_eager_model() -> None:
     apply_inkling2_patches()
     torch.manual_seed(0)
     model = tiny_family_model(TINY_MOE_FAMILIES["inkling2_loop_text"])
@@ -234,9 +253,16 @@ def check_a_checkpointed_step_runs_on_the_kernels_and_matches_the_eager_model() 
     later_passes = config["loop_num_passes"] - 1
     layer_calls = config["num_hidden_layers"] + looped * later_passes
     input_ids = torch.randint(0, config["vocab_size"], (1, 24), generator=torch.Generator().manual_seed(1))
-    eager_loss, eager_grads, residual_calls, mix_calls = _model_step(model, input_ids, "cpu")
+    eager_loss, eager_grads, residual_calls, mix_calls = _model_step(model, input_ids)
     assert (residual_calls, mix_calls) == (0, 0), "a CPU step ran the kernels"
-    loss, grads, residual_calls, mix_calls = _model_step(model, input_ids, DEV)
+    model.to(DEV)
+    _clear_kernel_caches(_FAMILY_KERNEL_FUNCTIONS)
+    warm_registered_kernels(model)
+    warm = _compiled_binaries(_FAMILY_KERNEL_FUNCTIONS)
+    assert warm > 0, "the registered warm-ups compiled nothing"
+    loss, grads, residual_calls, mix_calls = _model_step(model, input_ids)
+    compiled = _compiled_binaries(_FAMILY_KERNEL_FUNCTIONS) - warm
+    assert compiled == 0, f"the step compiled {compiled} binaries the model's warm-ups had not"
     # Two residuals a layer call less the first layer's attention input, each again in its layer's recompute, and the
     # final norm's; four gates a looped layer call of a later pass, each again in the recompute.
     assert residual_calls == 2 * (2 * layer_calls - 1) + 1, f"{residual_calls} residual calls ran the kernels"
@@ -251,27 +277,23 @@ def check_a_checkpointed_step_runs_on_the_kernels_and_matches_the_eager_model() 
 @gpu_test_main(exact_world_size=1, prefix="message_gate_kernels", partial_state=False)
 def run(ctx) -> dict:
     checks: dict[str, bool] = {}
-    for state_dtype, gate_dtype in DTYPES:
-        name = f"{str(state_dtype).split('.')[-1]}_state_{str(gate_dtype).split('.')[-1]}_gates"
+    for dtypes in DTYPES:
+        name = "_".join(str(dtype).split(".")[-1] for dtype in dtypes)
         record_check(
             checks,
             f"functions_match_fp64_{name}",
-            lambda state_dtype=state_dtype, gate_dtype=gate_dtype: check_functions_match_fp64_no_worse_than_eager(
-                state_dtype, gate_dtype
-            ),
+            lambda dtypes=dtypes: check_functions_match_fp64_no_worse_than_eager(*dtypes),
         )
         record_check(
             checks,
             f"gate_matches_fp64_{name}",
-            lambda state_dtype=state_dtype, gate_dtype=gate_dtype: check_the_patched_gate_matches_its_fp64_copy(
-                state_dtype, gate_dtype
-            ),
+            lambda dtypes=dtypes: check_the_patched_gate_matches_its_fp64_copy(*dtypes),
         )
     record_check(checks, "repeat_bitwise", check_runs_repeat_bitwise)
     record_check(checks, "negative_controls", check_negative_controls_fail_the_comparison)
     record_check(checks, "no_compile_after_warm_up", check_no_compile_after_the_warm_up)
     record_check(
-        checks, "checkpointed_step", check_a_checkpointed_step_runs_on_the_kernels_and_matches_the_eager_model
+        checks, "checkpointed_step", check_a_checkpointed_step_runs_on_warmed_kernels_and_matches_the_eager_model
     )
     return {"checks": checks}
 

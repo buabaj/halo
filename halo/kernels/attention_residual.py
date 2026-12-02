@@ -13,8 +13,10 @@ from torch.autograd.function import once_differentiable
 from halo.kernels.hyper_connection import require_shape
 
 # Elements of one program's ``[blocks, queries, columns]`` products and its warps, measured on H200 at Inkling-2-Mini's
-# width: at 8,192 positions a 4,096-element tile on one warp runs the pair three to twenty times slower.
+# width: at 8,192 positions a 4,096-element tile on one warp runs the pair three to twenty times slower. The columns
+# keep a floor, as eight blocks under three queries would otherwise pass 32 at a time.
 _TILE = 1024
+_MIN_COLUMNS = 128
 _WARPS = 4
 # Rows whose fp32 states the queries' gradient holds at once.
 _QUERY_GRAD_ROWS = 4096
@@ -196,7 +198,7 @@ def _launch(blocks: int, queries: int) -> dict:
         "QUERIES": queries,
         "B_PAD": block_pad,
         "Q_PAD": query_pad,
-        "COLUMNS": _TILE // (block_pad * query_pad),
+        "COLUMNS": max(_TILE // (block_pad * query_pad), _MIN_COLUMNS),
         "num_warps": _WARPS,
     }
 

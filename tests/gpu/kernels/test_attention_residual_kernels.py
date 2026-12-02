@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 """Inkling 2's attention-residual kernels against an fp64 copy of the eager form, forward and backward: every count of
-finished blocks the decoders build, one to four queries, the dtypes the states arrive in and the queries' gradient.
+finished blocks the decoders build, one to four queries, the dtypes the states arrive in and the queries' gradient,
+past one of its chunks of rows too.
 Then a run's repeatability, the family patch's dispatch, the warm-up's compile count and a negative control."""
 
 from types import SimpleNamespace
@@ -113,6 +114,16 @@ def check_frozen_inputs_take_no_gradient() -> None:
     assert fro_rel_err(fused, reference) <= bound, f"{fro_rel_err(fused, reference):.2e} > {bound:.2e}"
 
 
+def check_the_queries_gradient_sums_every_chunk_of_rows() -> None:
+    rows = (1, kernels._QUERY_GRAD_ROWS + 5)
+    inputs = _inputs(2, 3, 300, rows, torch.bfloat16, torch.float32)
+    reference = _vjp(lambda *leaves: _eager(*leaves, torch.float64), *inputs)
+    stock = _errors(_vjp(lambda *leaves: _eager(*leaves, torch.float32), *inputs), reference)
+    fused = _errors(_vjp(_kernel, *inputs), reference)
+    bound = max(FLOORS[torch.float32], STOCK_ERROR_RATIO * stock[3])
+    assert fused[3] <= bound, f"dqueries over {rows[1]} rows: {fused[3]:.2e} > {bound:.2e}"
+
+
 def check_runs_repeat_bitwise() -> None:
     inputs = _inputs(3, 3, 300, (2, 130), torch.bfloat16, torch.float32)
     first, second = _vjp(_kernel, *inputs), _vjp(_kernel, *inputs)
@@ -139,6 +150,9 @@ def check_the_patch_runs_the_kernels_on_cuda_with_a_finished_block() -> None:
                 assert out.dtype == torch.float32 and fro_rel_err(out, want) < FLOORS[torch.float32]
             _block_attention_residual_forward(module, block_states[..., :0, :], partial)
             assert fused.call_count == 1, "a residual with no finished block ran the kernels"
+            with torch.autocast(DEV, dtype=torch.bfloat16):
+                _block_attention_residual_forward(module, block_states, partial)
+            assert fused.call_count == 1, "a call under autocast ran the kernels"
             _block_attention_residual_forward(module.cpu(), block_states.cpu(), partial.cpu())
             assert fused.call_count == 1, "a CPU input ran the kernels"
 
@@ -198,6 +212,7 @@ def run(ctx) -> dict:
             ),
         )
     record_check(checks, "frozen_inputs", check_frozen_inputs_take_no_gradient)
+    record_check(checks, "queries_gradient_chunks", check_the_queries_gradient_sums_every_chunk_of_rows)
     record_check(checks, "repeat_bitwise", check_runs_repeat_bitwise)
     record_check(checks, "patch_dispatch", check_the_patch_runs_the_kernels_on_cuda_with_a_finished_block)
     record_check(checks, "negative_controls", check_negative_controls_fail_the_comparison)

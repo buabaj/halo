@@ -299,7 +299,7 @@ def test_an_adapter_on_each_message_gate_projection_takes_a_gradient():
 
 def test_the_message_gate_warm_up_compiles_each_cuda_layout_once_and_none_off_cuda(monkeypatch):
     model = _tiny()
-    layout = ((torch.float32,), torch.float32, torch.float32, model.config.hidden_size, model.config.rms_norm_eps)
+    layout = (torch.float32, torch.float32, model.config.hidden_size, model.config.rms_norm_eps)
     layouts = message_gate_layouts(model)
     assert layouts == {(torch.device("cpu"), *layout)}
     assert message_gate_layouts(torch.nn.Linear(2, 2)) == set()

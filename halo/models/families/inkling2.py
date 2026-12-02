@@ -52,14 +52,20 @@ def _router_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, to
     return logits, weights * self.routed_scaling_factor, indices
 
 
+def _uses_kernels(states: torch.Tensor) -> bool:
+    """Whether a call runs on the family's kernels, which compute in fp32: on CUDA and outside autocast, under which
+    the eager forms' matmuls and sums take the autocast dtype."""
+    return states.is_cuda and not torch.is_autocast_enabled(states.device.type)
+
+
 def _block_attention_residual_forward(self, block_states, partial_block_states):
     """Each position's queries attend over its block states, normalized, with a softmax over the blocks. On CUDA one
     kernel per direction reads the finished blocks and the partial one where they lie (:func:`attention_residual`).
-    Elsewhere, and before the first block is finished, it is two matmuls over their fp32 stack, the eager attention
-    upstream's attention interface runs for this family."""
+    Off CUDA, under autocast and before the first block is finished, it is two matmuls over their fp32 stack, the
+    eager attention upstream's attention interface runs for this family."""
     hidden_size = partial_block_states.shape[-1]
     queries = self.query.view(-1, hidden_size)
-    if partial_block_states.is_cuda and block_states.shape[-2]:
+    if _uses_kernels(partial_block_states) and block_states.shape[-2]:
         mixed = attention_residual(block_states, partial_block_states, queries, self.norm.eps)
         # One query's gradient returns through a view, where unbind would stack it into a copy.
         return (mixed.squeeze(-2),) if mixed.shape[-2] == 1 else mixed.unbind(-2)
@@ -126,10 +132,15 @@ def _gate_projection(linear: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
 def _message_gate_forward(self, hidden_states: torch.Tensor, message: torch.Tensor) -> torch.Tensor:
     """Inkling-2-Mini's ``(1 - forget) * hidden + gain * message``, each gate the tanh of a projection of the
     normalized hidden state and message. On CUDA the projections' input and the mix each run as one kernel per
-    direction (:func:`message_gate_inputs`, :func:`mix_message`); elsewhere the eager form. Upstream runs the two gate
-    projections on fp32 inputs against the weights it pins to fp32, which the run dtype casts."""
-    if hidden_states.is_cuda:
-        gates = self.down_proj(message_gate_inputs(hidden_states, message, self.norm.eps, self.down_proj.weight.dtype))
+    direction (:func:`message_gate_inputs`, :func:`mix_message`); off CUDA and under autocast, the eager form.
+    Upstream runs the two gate projections on fp32 inputs against the weights it pins to fp32, which the run dtype
+    casts."""
+    if _uses_kernels(hidden_states):
+        # A layer hands slices of its stacked messages; one copy serves both kernels and their backwards.
+        hidden_states, message = hidden_states.contiguous(), message.contiguous()
+        gates = message_gate_inputs(hidden_states, message, self.norm.eps, self.down_proj.weight.dtype)
+        # fp32 between the projections, as the eager form: the two gates' gradients add there and round once.
+        gates = self.down_proj(gates).float()
         forget = self.forget_gate_proj(gates.to(self.forget_gate_proj.weight.dtype))
         gain = self.message_gate_proj(gates.to(self.message_gate_proj.weight.dtype))
         return mix_message(forget, gain, hidden_states, message)
@@ -142,24 +153,17 @@ def _message_gate_forward(self, hidden_states: torch.Tensor, message: torch.Tens
 
 
 def message_gate_layouts(model: nn.Module) -> set[tuple]:
-    """``(device, state dtypes, input dtype, gate dtype, hidden size, norm eps)`` of each message gate of ``model``: its
-    hidden state comes in fp32 or in the decoder's state dtype."""
-    gates = [
-        module for module in model.modules() if isinstance(module, inkling2_loop_modeling.Inkling2LoopMessageGate)
-    ]
-    state_dtype = _state_dtype(model) if gates else None
-    if state_dtype is None:
-        return set()
+    """``(device, input dtype, gate dtype, hidden size, norm eps)`` of each message gate of ``model``."""
     return {
         (
             module.down_proj.weight.device,
-            tuple(dict.fromkeys((torch.float32, state_dtype))),
             module.down_proj.weight.dtype,
             module.forget_gate_proj.weight.dtype,
             module.forget_gate_proj.weight.shape[0],
             module.norm.eps,
         )
-        for module in gates
+        for module in model.modules()
+        if isinstance(module, inkling2_loop_modeling.Inkling2LoopMessageGate)
     }
 
 
