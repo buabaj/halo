@@ -1,6 +1,7 @@
 """Inkling 2's patched forwards, on its classes and on Inkling-2-Mini's copies of them: the router and Mini's message
 gates at the run dtype, the compact relative logits ``inkling2_relative_flex`` reads, short convolutions whose taps
-stop at the start of each packed document, and the block and message attention residuals as plain matmuls."""
+stop at the start of each packed document, the block attention residual on its kernels and the message one as plain
+matmuls."""
 
 from __future__ import annotations
 
@@ -13,9 +14,12 @@ import torch.nn.functional as F
 import transformers.models.inkling2.modeling_inkling2 as inkling2_modeling
 import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop_modeling
 
+from halo.kernels.attention_residual import attention_residual, warm_attention_residual_kernels
 from halo.models.attention.inkling2_relative_flex import INKLING2_RELATIVE_FLEX
 from halo.models.gradient_checkpointing import patch_layer_forward
+from halo.models.introspection.module_tree import embedding_module
 from halo.models.introspection.param_roles import FP32_INTERLAYER_RESIDUAL_ATTR
+from halo.models.kernel_warmups import register_kernel_warmup
 from halo.models.segment_markers import positions_restart
 from halo.models.upstream.upstream_guard import takes_legacy_cache_names, verify_upstream_parameters
 
@@ -48,17 +52,56 @@ def _router_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, to
 
 
 def _block_attention_residual_forward(self, block_states, partial_block_states):
-    """Each position's queries attend over its block states, as two matmuls and a softmax over the blocks. Under SDPA the
-    memory-efficient kernel's backward holds a gradient tile of a whole query block per position, three times this peak
-    at Inkling-2-Small's width; upstream's attention interface runs the eager attention for this family, the same two
-    matmuls."""
+    """Each position's queries attend over its block states, normalized, with a softmax over the blocks. On CUDA one
+    kernel per direction reads the finished blocks and the partial one where they lie (:func:`attention_residual`).
+    Elsewhere, and before the first block is finished, it is two matmuls over their fp32 stack, the eager attention
+    upstream's attention interface runs for this family."""
+    hidden_size = partial_block_states.shape[-1]
+    queries = self.query.view(-1, hidden_size)
+    if partial_block_states.is_cuda and block_states.shape[-2]:
+        mixed = attention_residual(block_states, partial_block_states, queries, self.norm.eps)
+        # One query's gradient returns through a view, where unbind would stack it into a copy.
+        return (mixed.squeeze(-2),) if mixed.shape[-2] == 1 else mixed.unbind(-2)
     stacked_states = torch.cat([block_states, partial_block_states.unsqueeze(-2)], dim=-2).float()
     stacked_states = self.norm(stacked_states)
-    hidden_size = stacked_states.shape[-1]
-    queries = self.query.float().view(-1, hidden_size)
     # [..., blocks, queries], normalized over the blocks
-    weights = (stacked_states @ queries.T * hidden_size**-0.5).softmax(dim=-2)
+    weights = (stacked_states @ queries.float().T * hidden_size**-0.5).softmax(dim=-2)
     return (weights.transpose(-1, -2) @ stacked_states).unbind(-2)
+
+
+def attention_residual_layouts(model: nn.Module) -> set[tuple]:
+    """``(device, state dtype, query dtype, most finished blocks, queries, hidden size, norm eps)`` of each block
+    attention residual of ``model``. The states come in the input embedding's dtype."""
+    embedding = embedding_module(model, "input")
+    if embedding is None:
+        return set()
+    return {
+        (
+            module.query.device,
+            embedding.weight.dtype,
+            module.query.dtype,
+            math.ceil(module.config.num_hidden_layers / module.config.n_layers_per_attn_res_block),
+            module.query.numel() // module.query.shape[-1],
+            module.query.shape[-1],
+            module.norm.eps,
+        )
+        for module in model.modules()
+        if isinstance(
+            module,
+            (
+                inkling2_modeling.Inkling2BlockAttentionResidual,
+                inkling2_loop_modeling.Inkling2LoopBlockAttentionResidual,
+            ),
+        )
+    }
+
+
+def warm_attention_residuals(model: nn.Module) -> None:
+    """Compile the kernels each CUDA block attention residual of ``model`` runs, so no step compiles one. Rank-local,
+    no collective."""
+    for device, *layout in sorted(attention_residual_layouts(model), key=str):
+        if device.type == "cuda":
+            warm_attention_residual_kernels(device, *layout)
 
 
 def _gate_projection(linear: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
@@ -358,6 +401,7 @@ def apply_inkling2_patches() -> None:
     if message_residual.forward is not _message_attention_residual_forward:
         patch_layer_forward(message_residual, _message_attention_residual_forward)
         patch_layer_forward(message_gate, _message_gate_forward)
+    register_kernel_warmup(warm_attention_residuals)
     # A later pass hands each looped layer its messages as an fp32 positional input, which one process keeps fp32. The
     # FSDP2 wrap's forward-input cast would round them to the run dtype at every looped layer, so it is left off.
     for name in ("SlidingLoopDecoderLayer", "FullLoopDecoderLayer"):
