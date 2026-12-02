@@ -86,8 +86,8 @@ def run(token_counts: list[int], tiles: list[int], warps: list[int]) -> list[dic
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tokens", type=int, nargs="+", default=[1024, 8192])
-    parser.add_argument("--tiles", type=int, nargs="+", default=[4096])
-    parser.add_argument("--warps", type=int, nargs="+", default=[1])
+    parser.add_argument("--tiles", type=int, nargs="+", default=[kernels._TILE])
+    parser.add_argument("--warps", type=int, nargs="+", default=[kernels._WARPS])
     parser.add_argument("--output", help="write the results as JSON to this path")
     arguments = parser.parse_args()
     measured = run(arguments.tokens, arguments.tiles, arguments.warps)
