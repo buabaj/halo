@@ -107,6 +107,38 @@ def test_the_message_residual_matches_upstreams_attention():
         torch.testing.assert_close(patched, upstream, rtol=1e-6, atol=1e-6)
 
 
+@pytest.mark.parametrize("passes", [2, 3])
+def test_the_message_read_stacks_the_previous_pass_once_and_holds_nothing_after(passes):
+    """Upstream normalizes the same stack at every looped layer of a later pass."""
+    model = _tiny(passes)
+    read = model.model.message_input
+    normalized = []
+    handle = read.norm.register_forward_hook(lambda module, args, output: normalized.append(args[0].shape))
+    loss = model(input_ids=_input_ids(), labels=_input_ids()).loss
+    handle.remove()
+    assert len(normalized) == passes - 1
+    assert not [value for value in vars(read).values() if isinstance(value, tuple)], "the read still holds a pass"
+    loss.backward()
+    assert read.query.grad.abs().sum() > 0
+
+
+def test_the_message_read_restacks_when_a_pass_hands_it_other_states():
+    """A forward cut short leaves a stack behind, which the next one must not read."""
+    config = loop_modeling.Inkling2LoopTextConfig(**TINY_INKLING2_LOOP_TEXT)
+    module, fresh = (loop_modeling.Inkling2LoopMessageAttentionResidual(config) for _ in range(2))
+    generator = torch.Generator().manual_seed(3)
+    with torch.no_grad():
+        module.query.copy_(torch.randn(module.query.shape, generator=generator))
+        fresh.query.copy_(module.query)
+    hidden = config.hidden_size
+    first, second = (
+        (torch.randn(2, 5, 3, hidden, generator=generator), torch.randn(2, 5, hidden, generator=generator))
+        for _ in range(2)
+    )
+    module(*first, 0)
+    assert torch.equal(module(*second, 0), fresh(*second, 0))
+
+
 def _count_block_calls(model) -> dict[int, int]:
     calls = dict.fromkeys(range(DEPTH), 0)
     for index, layer in enumerate(model.model.layers):

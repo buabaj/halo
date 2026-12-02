@@ -31,6 +31,8 @@ UPSTREAM_MESSAGE_ATTENTION_RESIDUAL_FORWARD = inkling2_loop_modeling.Inkling2Loo
 # whether a row restarts.
 _CROSSING_TAPS_ATTR = "_inkling2_crossing_taps"
 _RESTARTS_ATTR = "_inkling2_restarts"
+# Set on Mini's message read while a pass runs its looped layers: the pass's two inputs and their normalized stack.
+_MESSAGE_STATES_ATTR = "_inkling2_message_states"
 
 
 def _router_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -77,12 +79,23 @@ def _message_gate_forward(self, hidden_states: torch.Tensor, message: torch.Tens
     return (1 - forget_gate) * hidden_states + message_gate * message
 
 
+def _previous_pass_states(self, block_states, partial_block_states, loop_layer_idx) -> torch.Tensor:
+    """The previous pass's block states, stacked and normalized. A pass hands every looped layer the same two tensors,
+    so the stack is built at the first of them and dropped at the last, where upstream builds one per layer and the
+    graph keeps each to the backward."""
+    held = getattr(self, _MESSAGE_STATES_ATTR, None)
+    if held is None or held[0] is not block_states or held[1] is not partial_block_states:
+        stacked_states = torch.cat([block_states, partial_block_states.unsqueeze(-2)], dim=-2).float()
+        held = (block_states, partial_block_states, self.norm(stacked_states))
+    setattr(self, _MESSAGE_STATES_ATTR, None if loop_layer_idx == self.query.shape[0] - 1 else held)
+    return held[2]
+
+
 def _message_attention_residual_forward(self, block_states, partial_block_states, loop_layer_idx):
     """Inkling-2-Mini's messages: a looped layer's four queries (query, key, value, MLP) attend over the previous
     pass's block states, as :func:`_block_attention_residual_forward`. Upstream hands them to the attention interface,
     which under ``inkling2_relative_flex`` would run the toolkit kernel on a call that has no heads."""
-    stacked_states = torch.cat([block_states, partial_block_states.unsqueeze(-2)], dim=-2).float()
-    stacked_states = self.norm(stacked_states)
+    stacked_states = _previous_pass_states(self, block_states, partial_block_states, loop_layer_idx)
     hidden_size = stacked_states.shape[-1]
     queries = self.query[loop_layer_idx].float()
     # [..., blocks, 4], normalized over the blocks -> [..., 4, hidden]
