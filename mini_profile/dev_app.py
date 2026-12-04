@@ -1,8 +1,9 @@
 """Modal jobs that run one shell command in the Halo image from the mounted checkout, git history included: the CPU
 tests and linters without a GPU, kernel tests on one L4, and GPU tests, microbenchmarks or reference-kit commands on one
 H200. Launch from the repository root: ``modal run -m mini_profile.dev_app::cpu --command "<command>"`` (or ``::l4``,
-``::h200``)."""
+``::h200``, or ``::cpu_shards`` for one command over several containers)."""
 
+import os
 import subprocess
 import sys
 import time
@@ -15,6 +16,9 @@ SCRATCH = Path("/mnt/halo")
 CHECKOUT = Path("/checkout")
 
 _OUTPUT_TAIL_CHARS = 60_000
+# Read where ``modal run`` is typed: a full reference-kit run asks for more cores and hours than a check does.
+_H200_CORES = float(os.environ.get("MINI_DEV_H200_CORES", "8"))
+_H200_MINUTES = int(os.environ.get("MINI_DEV_H200_MINUTES", "100"))
 
 image = (
     modal.Image.from_registry(IMAGE_TAG)
@@ -60,12 +64,12 @@ def _run(command: str) -> dict:
     }
 
 
-@app.function(cpu=8, memory=32768, timeout=40 * 60)
+@app.function(cpu=8, memory=32768, timeout=180 * 60)
 def run_on_cpu(command: str) -> dict:
     return _run(command)
 
 
-@app.function(gpu="H200", cpu=8, memory=65536, timeout=100 * 60)
+@app.function(gpu="H200", cpu=_H200_CORES, memory=65536, timeout=_H200_MINUTES * 60)
 def run_on_h200(command: str) -> dict:
     return _run(command)
 
@@ -83,6 +87,15 @@ def _report(result: dict) -> None:
 @app.local_entrypoint()
 def cpu(command: str) -> None:
     _report(run_on_cpu.remote(command))
+
+
+@app.local_entrypoint()
+def cpu_shards(command: str, shards: int) -> None:
+    """Run ``command`` in ``shards`` containers at once, each with ``{shard}`` replaced by its index."""
+    commands = [command.replace("{shard}", str(index)) for index in range(shards)]
+    for index, result in enumerate(run_on_cpu.map(commands)):
+        sys.stdout.write(f"--- shard {index} ---\n")
+        _report(result)
 
 
 @app.local_entrypoint()
