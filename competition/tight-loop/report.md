@@ -1,22 +1,52 @@
-# Seven exact changes to Inkling-2-Mini's SFT step, measured on one H200 on 2 December
+# Seven exact changes to Inkling-2-Mini's SFT step, measured over the whole row on one H200
 
 Track `opt-inkling`, category SFT step time, row `inkling2-mini-sft-lora-1gpu`, model `thinkingmachines/Inkling-2-Mini`.
 
 ## Decision
 
-The work is ahead of the brief's schedule and past its target at the two points measured. Seven changes are in, each computes the same function as before, and every loss check of the kit passes with all seven together. A row of 8,192 tokens trains 52.6% faster and a row of 1,024 tokens 15.2% faster, the first run in which the short row leaves the kit's noise margin. A row of 32,768 tokens, which runs out of memory on the base, fits the card at 105.2 GiB.
+The kernels are frozen, on the participant's word of 4 December, and the full run of the kit is clean. Over the row's 12 points the frozen tree gains 1.421 on one H200. That is the geometric mean over the 9 shapes both sides fit, every one of them outside the noise margin, with every check passing on every repeat. The brief's target was 1.31 and its stretch 1.52. A row of 32,768 tokens, which runs out of memory on the base, trains at 3,128.2 tokens a second in 103.9 GiB, and the kit leaves it out of the gain.
 
-Three of the seven are not in the brief. They are Triton kernel pairs for the block attention residual, Mini's message gate and the static short convolution, which a profile of the fourth change's head ranked first among what was left. None touches a path in `.github/sensitive-paths`. The fourth change, the fused softcapped SwiGLU (W2), touches two, and the participant approved the account in [W2, approved and measured](#w2-approved-and-measured) before it was written.
+The gain is uneven. Batch 1 at 1,024 and 2,048 tokens gains 15.8% and 14.5%, where the step is bound by the host, and every other shape gains between 46.0% and 54.6%.
 
-Two things are open. The Modal balance has about $2 left (estimate), and the subset run, the full 12-point run and any further kernel wait on the credits. The change in `halo/` has grown to 963 added lines, and the judges score a small change, so the next kernels have to be weighed against that.
+Seven changes are in, and each computes the same function as before. Three of the seven are not in the brief. They are Triton kernel pairs for the block attention residual, Mini's message gate and the static short convolution, which a profile of the fourth change's head ranked first among what was left. None touches a path in `.github/sensitive-paths`. The fourth change, the fused softcapped SwiGLU (W2), touches two, and the participant approved the account in [W2, approved and measured](#w2-approved-and-measured) before it was written.
+
+What is left is the submission: the manifest's `run` and `result` blocks, `SUBMISSION.md`, the writeup, and a decision on what of `confessions/` and `mini_profile/` stays in the submitted diff. The change in `halo/` is 963 added lines, and the judges score a small change.
 
 ## What ran
 
-- One NVIDIA H200 on Modal, driver 620.70.06, image `public.ecr.aws/whitecircle/halo:hopper-1.3.0`, torch 2.11.0+cu130, transformers 5.24.1, CUDA 13.0. The kit ran on 8 host CPUs and the profile on 24.
-- Base `6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2`, the tip of Halo's `competition` branch, merged into `work` this morning. `base_commit` in the manifest moved to it.
-- The kit's own `compare.py run`, at the points `1024x1` and `8192x1`, 3 repeats a side, 25 steps, seed 42. A run of two points prints no result block, so these are development numbers.
+- One NVIDIA H200 on Modal for every kit run, driver 620.70.06, image `public.ecr.aws/whitecircle/halo:hopper-1.3.0`, torch 2.11.0+cu130, transformers 5.24.1, CUDA 13.0. The development runs of 2 December had 8 host CPUs and the profile 24. The subset and full runs of 5 December had 64, the most Modal grants a container.
+- Base `6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2`, the tip of Halo's `competition` branch, merged into `work` on 2 December. `base_commit` in the manifest moved to it.
+- The full run: the kit's `compare.py run` over all 12 points, 5 repeats a side, 25 steps, seed 42, head `933da664`, launched from a separate clone that nothing edited while it ran. It took 127 launches and 5.2 hours.
+- The subset run of the same head at 1k×1, 4k×1, 8k×1 and 8k×max, 3 repeats a side.
+- The six development runs of 2 December, at `1024x1` and `8192x1` with 3 repeats a side. A run of two points prints no result block.
 - The kit's `compare.py measure` for the fit tests and for the message gate alone, one launch each.
 - Kernel tests on one L4 while writing, then on the H200.
+- The whole CPU suite on the frozen tree and on the base, in the same image on Modal CPU containers.
+
+## The full run
+
+Rates are tokens per second per GPU, the median of 5 repeats a side. A largest batch is the largest the base fits, which the kit searches with up to 6 launches a length. The loss gap is the head's largest distance from the base at any of the 25 steps, against a band of 5%.
+
+| Point | Base | Head | Speedup | Noise margin | Peak, base → head | Largest loss gap |
+|---|---|---|---|---|---|---|
+| 1k×1 | 1,061.8 | 1,229.4 | 1.158 | 5.5% | 53.6 → 51.0 GiB | 1.63% |
+| 1k×16, the largest batch | 2,704.6 | 4,049.1 | 1.497 | 1.0% | 119.2 → 76.6 GiB | 0.13% |
+| 2k×1 | 2,112.7 | 2,419.7 | 1.145 | 1.8% | 58.0 → 52.7 GiB | 0.57% |
+| 2k×8, the largest batch | 2,873.6 | 4,436.2 | 1.544 | 1.0% | 119.2 → 76.6 GiB | 0.18% |
+| 4k×1 | 2,687.2 | 3,921.9 | 1.460 | 1.0% | 66.7 → 56.1 GiB | 0.34% |
+| 4k×5, the largest batch | 2,904.9 | 4,490.5 | 1.546 | 1.0% | 136.6 → 83.4 GiB | 0.33% |
+| 8k×1 | 2,745.6 | 4,187.4 | 1.525 | 1.0% | 84.2 → 62.9 GiB | 0.28% |
+| 8k×2, the largest batch | 2,821.2 | 4,310.5 | 1.528 | 1.0% | 119.2 → 76.6 GiB | 0.16% |
+| 16k×1, also the largest batch | 2,618.1 | 3,848.6 | 1.470 | 1.0% | 119.2 → 76.6 GiB | 0.26% |
+| 32k×1 | does not fit | 3,128.2 | not scored | | out of memory → 103.9 GiB | |
+
+The kit's verdict is a pass with a gain of 1.421, and its result block gives a baseline of 2,411.7 and a value of 3,428.0 tokens a second per GPU. The block is in `full-933da664/report.txt`. Every check passed on every repeat: `finite_loss`, `batch_digests`, `order`, `data`, `step1_loss`, `loss_band` and `loss_mean`. Both sides are deterministic on this row, since the five repeats of a side give the same losses at every point.
+
+The base's largest batch came out at 16, 8, 5, 2 and 1 for the lengths from 1,024 to 16,384 tokens, and at 32,768 it does not fit batch 1. The two 16k points are therefore one shape and the two 32k points another, so the row's 12 points are 10 shapes. At 4,096 tokens the base holds batch 5 at 136.6 GiB of the card's 139.8, in the probe and in all five repeats, and a rerun on another card could find batch 4 there.
+
+The head reaches the end of its first step between 5.3 s earlier and 1.4 s later than the base, so the kernels' warm-ups do not show in the time to the first step.
+
+The subset run gave 1.127 at 1k×1, 1.502 at 4k×1, 1.523 at 8k×1 and 1.528 at 8k×2, with every check passed. Its base read 1,151.9 tokens a second at 1k×1 where the full run's read 1,061.8 in another container, which is the spread a short, host-bound row shows from one rented node to the next. The other three points agree with the full run to within 3%.
 
 ## The seven changes
 
@@ -34,11 +64,26 @@ Commit `d200d356` holds fixes from a review of the first two kernels, described 
 
 W1, W3, W2, the residual and the convolution serve Inkling 2 Small as well as Mini, since both families share the specs' roles, the expert layer and the patched classes. The message gate and W4b are Mini's alone.
 
+The table below sets each change's size against what it bought. Lines are the added lines of a change that survive in the frozen diff, which sum to the 963, and gains come from the development runs, each change on top of those above it.
+
+| Change | Lines added in `halo/` | Gain at 8k×1 | 8k peak after it |
+|---|---|---|---|
+| W1, the fused loss | 31 | 1.006, inside the noise | 72.4 GiB, from 84.2 |
+| W3, the unweighted norm | 37 | 1.089 | 72.4 GiB |
+| W4b, the message read | 15 | 1.007, inside the noise | 66.2 GiB |
+| W2, the softcapped SwiGLU | 49 | 1.122 | 64.3 GiB |
+| Block attention residual | 323 | 1.124 | 63.2 GiB |
+| Message gate | 269 | 1.053, from one launch | not measured |
+| Short convolution | 233 | 1.035, from one launch | 62.9 GiB |
+| The dispatch test the three kernels share | 6 | | |
+
+W3 and W2 are the cheapest gains, 8.9% and 12.2% for 37 and 49 lines, and the message gate is the dearest. The gate and the convolution together are 502 lines for 1.098 at 8k×1 and for the whole move at 1k×1, from inside the noise to 1.152. W1 and W4b buy memory, and together they take 18 GiB off the 8k peak. Each gain is the ratio of two kit runs that each measured its own base, with margins at 8k between 1.5% and 8.1%.
+
 W1 does not follow the brief's route. The brief sent SFT through `chunked_head_logprobs`, which computes logits in fp32. Halo already carried Liger's fused linear cross-entropy with a softcap and a vocabulary cut for context parallelism, and its kernel reads the same bf16 logits the head produces. W1 lifts the refusal in the SFT forward and declares the head on both Inkling 2 specs, with the fused loss as their default.
 
-## Results from the kit
+## Development runs, change by change
 
-Rates are tokens per second per GPU, the median of 3 repeats. The changes are cumulative.
+Rates are tokens per second per GPU, the median of 3 repeats, from the runs of 2 December on 8 host CPUs. The changes are cumulative.
 
 | Head | 1k×1 base → head | 1k speedup | 8k×1 base → head | 8k speedup | 8k peak, base → head |
 |---|---|---|---|---|---|
@@ -68,18 +113,18 @@ W1 leaves the forward untouched up to the head, and its step-1 loss equals the b
 
 ## Memory
 
-| Row, batch 1 | Base | W1, W3 and W4b | With W2 | With the block residual |
-|---|---|---|---|---|
-| 1,024 tokens | 53.6 GiB | 51.4 GiB | 51.1 GiB | 51.0 GiB |
-| 8,192 tokens | 84.2 GiB | 66.2 GiB | 64.3 GiB | 63.2 GiB |
-| 16,384 tokens | 119.2 GiB (1 December, on the old base) | 83.2 GiB | not measured | not measured |
-| 32,768 tokens | out of memory | 117.2 GiB, 2,458.5 tokens/s | 109.4 GiB, 2,690.8 tokens/s | 105.2 GiB, 2,931.9 tokens/s |
+| Row, batch 1 | Base | W1, W3 and W4b | With W2 | With the block residual | Frozen tree, full run |
+|---|---|---|---|---|---|
+| 1,024 tokens | 53.6 GiB | 51.4 GiB | 51.1 GiB | 51.0 GiB | 51.0 GiB |
+| 8,192 tokens | 84.2 GiB | 66.2 GiB | 64.3 GiB | 63.2 GiB | 62.9 GiB |
+| 16,384 tokens | 119.2 GiB | 83.2 GiB | not measured | not measured | 76.6 GiB |
+| 32,768 tokens | out of memory | 117.2 GiB, 2,458.5 tokens/s | 109.4 GiB, 2,690.8 tokens/s | 105.2 GiB, 2,931.9 tokens/s | 103.9 GiB, 3,128.2 tokens/s |
 
-From 1,024 to 32,768 tokens the peak now grows 1.71 GiB per 1,000 tokens, against 4.27 GiB on the base of 1 December. The brief's target was 2.0 GiB or less. With all seven changes the 8k peak is 62.9 GiB, and 32k was not measured again.
+From 1,024 to 32,768 tokens the frozen tree's peak grows 1.67 GiB per 1,000 tokens, against 4.27 GiB on the base from 1,024 to 16,384. The brief's target was 2.0 GiB or less per 1,000 tokens, which the growth meets. The whole peak divided by the tokens is 3.2 GiB per 1,000 at 32,768, because a row of 1,024 tokens already peaks at 51.0 GiB.
 
 After W1 alone, 32,768 tokens still ran out of memory, inside the expert activation, and the brief's estimate that W1 would make it fit was wrong. W4b removed a further 6.2 GiB at 8,192 tokens, which is what brought 32k under the card's 139.8 GiB.
 
-The kit does not reward any of this. It reports peak memory and never scores it, it searches the largest batch on the base alone, and a point only the head fits stays out of the gain. The README at the tip also lists the `other` category on Inkling 2 among the changes no row measures.
+The kit does not reward any of this. It reports peak memory and never scores it, it searches the largest batch on the base alone, and a point only the head fits stays out of the gain, as the 32k point did in the full run. The README at the tip also lists the `other` category on Inkling 2 among the changes no row measures.
 
 ## Where the step went after W2
 
@@ -165,20 +210,20 @@ The brief assumed the 1,024-token step waits on the host launching about 40,000 
 
 After W1 the rate at 1k×1 rose in every run, by 1.1%, 2.0%, 4.2% and 5.4% over the base, each inside the margin, and by 15.2% once the convolution was in, outside it. The brief's range still has no measured basis, since two of the larger host costs, the expert layer and the linear projections, are not chains this work can fuse.
 
-This matters for the gain. Of the points both sides fit, two are batch 1 at 1,024 and 2,048 tokens. The others should carry at least 4,096 tokens a step, once the kit has searched the largest batch, which no run has done yet. From that size up the step is bound by the GPU.
+The full run shows the same split. Batch 1 at 1,024 and 2,048 tokens gains 15.8% and 14.5%, and the seven shapes that carry 4,096 tokens a step or more gain between 46.0% and 54.6%.
 
 ## The loss band at 1k×1 can come close
 
 The base is deterministic on this row: its three repeats give identical losses. The kit then judges each step's loss against a flat 5% band. A change that only moves rounding still drifts from the base after the first optimizer step, because Adam's first update is close to a sign of the gradient, and elements near zero flip.
 
-At 1k×1 the largest gap from step 3 on was at step 4 in both runs read step by step: 4.16% with W1, and 4.10% with W1 and W3. At 8k×1 the largest was 0.57%. With W2 the largest gap at 1k×1 was 1.32%, at step 13, and 0.21% at 8k×1. With the block residual it was 1.49% and 0.30%, and with all seven 1.63% and 0.28%. Each change re-rolls the drift, so a margin under one percentage point can come back. The row has no `loss_band_floor` in `rows.yaml`, and the kit's doc says its constants were fitted on other rows.
+At 1k×1 the largest gap from step 3 on was at step 4 in both runs read step by step: 4.16% with W1, and 4.10% with W1 and W3. At 8k×1 the largest was 0.57%. With W2 the largest gap at 1k×1 was 1.32%, at step 13, and 0.21% at 8k×1. With the block residual it was 1.49% and 0.30%, and with all seven 1.63% and 0.28%. Each change re-rolls the drift, so a margin under one percentage point can come back. The row has no `loss_band_floor` in `rows.yaml`, and the kit's doc says its constants were fitted on other rows. In the full run the largest gap was again 1.63%, at step 13 of 1k×1 in all five repeats, and at most 0.57% at any other point.
 
 ## Corrections to the brief
 
 1. W1 goes through Liger's kernel, as above, and needs no sensitive path.
 2. After W1 alone a 32k row does not fit. It fits after W4b.
 3. A memory-only change scores exactly 1.000 on this row, and Inkling 2 has no row for `other`.
-4. The short-row step is bound by the host but by no single chain, so the brief's 1.25 to 2.2 times at 1k×1 has no measured basis. All seven changes give 1.152 there.
+4. The short-row step is bound by the host but by no single chain, so the brief's 1.25 to 2.2 times at 1k×1 has no measured basis. The frozen tree gives 1.158 there in the full run.
 5. The softcapped SwiGLU does not run in the Liger spec's `glu_mlp` role. Halo's expert layer runs it, so W2 belongs in `halo/kernels/fused_glu.py` and in `halo/distributed/expert_parallel/families/inkling2.py`.
 6. The block residual, which the brief does not list, was the largest chain of small operators. The brief's W4a and W4c became one change, the message gate's two kernels.
 7. Halo's competition branch moved 16 commits past the first base, and on Inkling a model message's thinking and tool calls now train with its answer. Numbers from 1 December are a profile of the old base.
@@ -198,31 +243,43 @@ Measured, W2 took the 8k speedup from 1.103 to 1.237, the 8k peak from 66.2 to 6
 
 ## What is next
 
-All of it needs the Modal credits.
+The kernels are frozen, so what remains is the submission.
 
-1. The brief's subset run for gate G3, at 1k×1, 4k×1, 8k×1 and 8k×max with 3 repeats. It is the first run with a largest-batch point and with the middle of the sweep.
-2. A decision on further kernels, against the size of the change. The profile leaves the L2 clips at about 100 ms of the 2,370 ms step at 8,192 tokens and the attention's output gate at about 47 ms, each one more kernel pair with its tests (estimate: 3 to 5% together at long rows).
-3. The attention kernel's tiles. It is the largest item left, and its backward tiles were set for SM100's shared memory. Whether other tiles are faster on the H200 is unmeasured.
-4. The code freeze and the full 12-point run, which alone prints the result block for the manifest. The manifest's `run.command` is one `compare.py measure` at one point, which the judges rerun inside 30 minutes.
+1. The manifest: `run.command`, one `compare.py measure` at one point that the judges rerun inside 30 minutes, the `result` block from `full-933da664/report.txt`, and `builds_on`.
+2. `SUBMISSION.md` and the writeup.
+3. A decision on what of `confessions/` and `mini_profile/` stays in the submitted diff.
 
-W6, the launch counter as a test, is not built. The checkpointed-step test counts kernel calls and compiles on the tiny model, which covers the regression W6 was meant to catch.
+Three candidates were left out. Kernels for the L2 clips and the attention's output gate would take about 100 ms and 47 ms of the 2,370 ms step the profile saw at 8,192 tokens (estimate: 3 to 5% together at long rows, for two more kernel files). Other tiles for the attention kernel, whose backward tiles were set for SM100's shared memory, are unmeasured on the H200. The brief's W5, W7 and S1 are not built.
+
+W6, the launch counter as a test, is not built either. The checkpointed-step test counts kernel calls and compiles on the tiny model, which covers the regression W6 was meant to catch.
+
+## The whole CPU suite
+
+All 1,271 test files of the CPU tier ran on the frozen tree and on the base. The head passes 24,238 tests and the base 24,207, each side skips 1,270, and the same 51 fail on both, so no test changes outcome. The head has 34 tests the base lacks, all added with the changes and all passing. The base has 3 the head lacks: two asserted that the fused loss refuses a softcapped head and a vocabulary cut, which W1 replaced with tests that it scores them, and one was renamed.
+
+None of the 51 is an Inkling 2 test. 22 need a Qwen tokenizer the container's cache does not hold, 8 are in the mixed image rows test, 5 in the Gloo harness test, and the other 16 are spread over 12 files.
+
+The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000, which leaves the pool the multi-process tests draw their ports from empty, so 1,347 tests failed on both sides before they ran, and the 150 files that hold them ran again with the range moved. Two of the first pass's 24 shards ran past the container's time limit and ran again in smaller pieces. `cpu-suite-905de42f/summary.json` has the totals and the 51 tests with their messages.
 
 ## Caveats
 
-- Each kit run is 3 repeats on a rented node, and the two points measured are 2 of the row's 12. The gain over the row is not known.
+- The full run is 5 repeats a side on one rented node, and nobody else has rerun it. The development runs are 3 repeats each at 2 of the row's points, in other containers.
 - The W1 run recorded its head as modified, because Modal's mount leaves out two symlinks of the checkout. The later runs restore them and record a clean head.
 - The fit tests, the microbenchmarks, the profile and the gate-only launches ran once each.
-- The kit run of all seven measured `da24b794`. The docs commit after it changes no code.
-- In Modal's sandbox Halo's multi-rank CPU tests fail on the unmodified base. `tests/cpu/conventions`, `tests/cpu/models`, `tests/cpu/model_loading` and `tests/cpu/kernels` fail the same tests on the base and on the head: 42 in the conventions, and 13 in the other three. The rest of the CPU suite was not rerun after the kernels.
+- The full run measured `933da664`. `halo/` and `tests/` are the same there as at `12adbcb2`, where the kernels were frozen, and the commits after it add result files and this report.
+- At 4,096 tokens the base's largest batch sits 3.2 GiB under the card's limit, so a rerun could measure that point at batch 4.
 - The three kernels have no switch that turns them off, unlike the fused GLU's `HALO_FUSED_GLU`.
 - Shares in the last profile section come from the base of 1 December, before the merge.
 
 ## Spend
 
-About $18 on 2 December (estimate: 210 minutes of H200 at $4.54 an hour, plus L4 and CPU runs), and about $28 of the $30 balance in all (estimate). Modal's dashboard has the exact figure.
+About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
 
 ## Files
 
+- `full-933da664/`: the full run's `result.json`, its console and `report.txt`, the kit's table and result block.
+- `subset-933da664/`: the subset run's `result.json` and console.
+- `cpu-suite-905de42f/summary.json`: the CPU suite's totals on both sides, the tests only one side has and the 51 that fail on both.
 - `w1-fused-loss/`, `w3-unweighted-norm/`, `w4b-message-read/`, `w2-softcapped-swiglu/`: the kit's `result.json` of each run, and per-step recordings of the first two.
 - `w8-block-residual/`: the kit's `result.json` with the block residual, the tile sweep and the two later runs of the residual bench.
 - `w9-message-gate-short-convolution/`: the kit's `result.json` with all seven changes, and the last line of each gate-only launch.
