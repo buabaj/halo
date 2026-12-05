@@ -151,7 +151,7 @@ Each follows the pattern Halo already uses for the hyper-connection and gated-re
 - **Message gate.** A looped layer runs four gates in each later pass, 96 a forward. One kernel writes the normalized hidden state and message side by side in the down projection's dtype, and one computes `(1 - tanh(forget)) * hidden + tanh(gain) * message`. The three projections stay each module's own call, so a PEFT adapter on one still trains, which a CPU test holds.
 - **Short convolution.** The eager form casts to fp32, transposes for the `causal_conv1d` extension, adds the residual, divides and casts back. The kernel does all of it on the `[batch, tokens, channels]` states, reads a padding mask, and takes any channel count, where the extension refuses one that is not a multiple of 8. A packed row, a KV cache and the dynamic convolutions keep the eager forms.
 
-All three compute in fp32 and round once at the store, as the eager forms do, and no program shares an output with another, so a run repeats bit for bit. They run outside autocast only.
+All three compute in fp32 and round once at the store, as the eager forms do, and no program shares an output with another, so a run repeats bit for bit. They run outside autocast only, and `HALO_INKLING2_KERNELS=0` sends all three back to their eager forms.
 
 A fresh agent reviewed the first two kernels from the code alone. It found no input for which the kernel path returns a wrong value or gradient. Commit `d200d356` fixes what it did find:
 
@@ -268,7 +268,6 @@ The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000
 - The fit tests, the microbenchmarks, the profile and the gate-only launches ran once each.
 - The full run measured `933da664`. `halo/` and `tests/` are the same there as at `12adbcb2`, where the kernels were frozen, and the commits after it add result files and this report.
 - At 4,096 tokens the base's largest batch sits 3.2 GiB under the card's limit, so a rerun could measure that point at batch 4.
-- The three kernels have no switch that turns them off, unlike the fused GLU's `HALO_FUSED_GLU`.
 - Shares in the last profile section come from the base of 1 December, before the merge.
 
 ## Spend

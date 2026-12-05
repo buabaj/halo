@@ -3,7 +3,7 @@
 normalized input, its mix, and the whole patched gate with its projections' gradients, in the dtypes the decoder hands
 over. Then a run's repeatability, the patch's dispatch, the warm-up's compile count, a negative control, and one
 checkpointed step of the tiny model against its eager step, on the family's kernels as its own warm-ups compiled
-them."""
+them and, under ``HALO_INKLING2_KERNELS=0``, on none of them."""
 
 import copy
 from types import SimpleNamespace
@@ -17,6 +17,8 @@ from halo.kernels import message_gate as kernels
 from halo.kernels import short_convolution as convolution_kernels
 from halo.kernels.attention_residual import attention_residual
 from halo.kernels.message_gate import message_gate_inputs, mix_message
+from halo.kernels.short_convolution import short_convolution
+from halo.models import kernel_warmups
 from halo.models.families import inkling2 as family
 from halo.models.families.inkling2 import _message_gate_forward, apply_inkling2_patches, warm_message_gates
 from halo.models.kernel_warmups import warm_registered_kernels
@@ -239,43 +241,74 @@ def _model_step(model, input_ids):
     with (
         mock.patch.object(family, "attention_residual", wraps=attention_residual) as residual,
         mock.patch.object(family, "mix_message", wraps=mix_message) as mix,
+        mock.patch.object(family, "short_convolution", wraps=short_convolution) as convolution,
     ):
         loss = model(input_ids=input_ids, labels=input_ids).loss
         loss.backward()
     grads = {name: param.grad.detach().cpu().clone() for name, param in model.named_parameters()}
-    return loss.item(), grads, residual.call_count, mix.call_count
+    return loss.item(), grads, (residual.call_count, mix.call_count, convolution.call_count)
 
 
-def check_a_checkpointed_step_runs_on_warmed_kernels_and_matches_the_eager_model() -> None:
+def _tiny_checkpointed_model() -> torch.nn.Module:
     apply_inkling2_patches()
     torch.manual_seed(0)
     model = tiny_family_model(TINY_MOE_FAMILIES["inkling2_loop_text"])
     excite_messages(model)
     model.train().gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": True})
+    return model
+
+
+def _assert_matches_the_eager_step(loss, grads, eager_loss, eager_grads) -> None:
+    assert abs(loss - eager_loss) <= MODEL_LOSS_TOL * abs(eager_loss), (loss, eager_loss)
+    assert grads.keys() == eager_grads.keys()
+    errors = {name: fro_rel_err(grads[name], grad) for name, grad in eager_grads.items() if grad.norm() > 0}
+    worst = max(errors, key=errors.get)
+    assert errors[worst] < MODEL_GRAD_TOL, f"{worst}: {errors[worst]:.2e}"
+
+
+def check_a_checkpointed_step_runs_on_warmed_kernels_and_matches_the_eager_model() -> None:
+    model = _tiny_checkpointed_model()
     config = TINY_INKLING2_LOOP_TEXT
     looped = config["loop_layer_index_end"] - config["loop_layer_index_start"]
     later_passes = config["loop_num_passes"] - 1
     layer_calls = config["num_hidden_layers"] + looped * later_passes
     input_ids = torch.randint(0, config["vocab_size"], (1, 24), generator=torch.Generator().manual_seed(1))
-    eager_loss, eager_grads, residual_calls, mix_calls = _model_step(model, input_ids)
-    assert (residual_calls, mix_calls) == (0, 0), "a CPU step ran the kernels"
+    eager_loss, eager_grads, calls = _model_step(model, input_ids)
+    assert calls == (0, 0, 0), "a CPU step ran the kernels"
     model.to(DEV)
     _clear_kernel_caches(_FAMILY_KERNEL_FUNCTIONS)
     warm_registered_kernels(model)
     warm = _compiled_binaries(_FAMILY_KERNEL_FUNCTIONS)
     assert warm > 0, "the registered warm-ups compiled nothing"
-    loss, grads, residual_calls, mix_calls = _model_step(model, input_ids)
+    loss, grads, (residual_calls, mix_calls, convolution_calls) = _model_step(model, input_ids)
     compiled = _compiled_binaries(_FAMILY_KERNEL_FUNCTIONS) - warm
     assert compiled == 0, f"the step compiled {compiled} binaries the model's warm-ups had not"
     # Two residuals a layer call less the first layer's attention input, each again in its layer's recompute, and the
     # final norm's; four gates a looped layer call of a later pass, each again in the recompute.
     assert residual_calls == 2 * (2 * layer_calls - 1) + 1, f"{residual_calls} residual calls ran the kernels"
     assert mix_calls == 2 * 4 * looped * later_passes, f"{mix_calls} gate calls ran the kernels"
-    assert abs(loss - eager_loss) <= MODEL_LOSS_TOL * abs(eager_loss), (loss, eager_loss)
-    assert grads.keys() == eager_grads.keys()
-    errors = {name: fro_rel_err(grads[name], grad) for name, grad in eager_grads.items() if grad.norm() > 0}
-    worst = max(errors, key=errors.get)
-    assert errors[worst] < MODEL_GRAD_TOL, f"{worst}: {errors[worst]:.2e}"
+    assert convolution_calls > 0, "no short convolution ran its kernel"
+    _assert_matches_the_eager_step(loss, grads, eager_loss, eager_grads)
+
+
+def check_the_switch_runs_a_checkpointed_step_on_the_eager_forms() -> None:
+    """``HALO_INKLING2_KERNELS=0``: a CUDA step registers no warm-up, launches and compiles none of the family's
+    kernels, and matches the CPU step."""
+    model = _tiny_checkpointed_model()
+    vocabulary = TINY_INKLING2_LOOP_TEXT["vocab_size"]
+    input_ids = torch.randint(0, vocabulary, (1, 24), generator=torch.Generator().manual_seed(1))
+    eager_loss, eager_grads, _ = _model_step(model, input_ids)
+    model.to(DEV)
+    _clear_kernel_caches(_FAMILY_KERNEL_FUNCTIONS)
+    with mock.patch.object(family, "_KERNELS_ENABLED", False), mock.patch.object(kernel_warmups, "_warmups", []):
+        apply_inkling2_patches()
+        assert kernel_warmups._warmups == [], "the switch left a warm-up registered"
+        warm_registered_kernels(model)
+        loss, grads, calls = _model_step(model, input_ids)
+    assert calls == (0, 0, 0), f"{calls} residual, gate and convolution calls ran the kernels with the switch off"
+    compiled = _compiled_binaries(_FAMILY_KERNEL_FUNCTIONS)
+    assert compiled == 0, f"{compiled} binaries compiled with the switch off"
+    _assert_matches_the_eager_step(loss, grads, eager_loss, eager_grads)
 
 
 @gpu_test_main(exact_world_size=1, prefix="message_gate_kernels", partial_state=False)
@@ -299,6 +332,7 @@ def run(ctx) -> dict:
     record_check(
         checks, "checkpointed_step", check_a_checkpointed_step_runs_on_warmed_kernels_and_matches_the_eager_model
     )
+    record_check(checks, "switch_off_step", check_the_switch_runs_a_checkpointed_step_on_the_eager_forms)
     return {"checks": checks}
 
 

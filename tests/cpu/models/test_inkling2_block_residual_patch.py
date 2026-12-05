@@ -1,8 +1,12 @@
 """Inkling 2's block attention residual patch: off CUDA, upstream's residual's outputs and input gradients under the
 eager attention, from one block state to the full stack and for one and three queries, as plain matmuls;
 ``apply_inkling2_patches`` installs it and registers the warm-up of the kernels it runs on CUDA, which
-``tests/gpu/kernels/test_attention_residual_kernels.py`` holds to the same residual."""
+``tests/gpu/kernels/test_attention_residual_kernels.py`` holds to the same residual. ``HALO_INKLING2_KERNELS=0`` keeps a
+CUDA call eager and registers no warm-up."""
 
+import os
+import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -60,6 +64,25 @@ def test_apply_installs_the_residual_patch_and_registers_the_warm_ups_once(monke
     apply_inkling2_patches()
     assert Inkling2BlockAttentionResidual.forward is _block_attention_residual_forward
     assert kernel_warmups._warmups == [warm_attention_residuals, warm_message_gates, warm_short_convolutions]
+
+
+def test_the_switch_keeps_a_cuda_call_eager_and_registers_no_warm_up(monkeypatch):
+    states = SimpleNamespace(is_cuda=True, device=CUDA)
+    monkeypatch.setattr(inkling2, "_KERNELS_ENABLED", True)
+    assert inkling2._uses_kernels(states)
+    monkeypatch.setattr(inkling2, "_KERNELS_ENABLED", False)
+    assert not inkling2._uses_kernels(states)
+    monkeypatch.setattr(kernel_warmups, "_warmups", [])
+    apply_inkling2_patches()
+    assert kernel_warmups._warmups == []
+
+
+@pytest.mark.parametrize(("value", "enabled"), [("0", False), ("1", True)])
+def test_the_switch_is_read_from_the_environment_at_import(value, enabled):
+    script = "from halo.models.families import inkling2; print(inkling2._KERNELS_ENABLED)"
+    environment = {**os.environ, "HALO_INKLING2_KERNELS": value}
+    done = subprocess.run([sys.executable, "-c", script], env=environment, capture_output=True, text=True, check=True)
+    assert done.stdout.split()[-1] == str(enabled)
 
 
 class _Decoder(torch.nn.Module):

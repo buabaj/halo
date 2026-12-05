@@ -14,6 +14,7 @@ import torch.nn.functional as F
 import transformers.models.inkling2.modeling_inkling2 as inkling2_modeling
 import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop_modeling
 
+from halo.env import env_flag
 from halo.kernels.attention_residual import attention_residual, warm_attention_residual_kernels
 from halo.kernels.message_gate import message_gate_inputs, mix_message, warm_message_gate_kernels
 from halo.kernels.short_convolution import short_convolution, warm_short_convolution_kernels
@@ -27,6 +28,9 @@ from halo.models.upstream.upstream_guard import takes_legacy_cache_names, verify
 
 # ``Inkling2TopKRouter``'s renormalization floor.
 _TOPK_WEIGHT_NORM_EPS = 1e-20
+# ``HALO_INKLING2_KERNELS=0`` keeps the block attention residual, the short convolution and Mini's message gate on
+# their eager forms on CUDA too, for a GPU where one of their kernels fails to build.
+_KERNELS_ENABLED = env_flag("HALO_INKLING2_KERNELS", True)
 # Kept for the parity tests: this module is the only one that replaces them.
 UPSTREAM_GET_RELATIVE_DISTANCE = inkling2_modeling.get_relative_distance
 UPSTREAM_BLOCK_ATTENTION_RESIDUAL_FORWARD = inkling2_modeling.Inkling2BlockAttentionResidual.forward
@@ -54,9 +58,9 @@ def _router_forward(self, hidden_states: torch.Tensor) -> tuple[torch.Tensor, to
 
 
 def _uses_kernels(states: torch.Tensor) -> bool:
-    """Whether a call runs on the family's kernels, which compute in fp32: on CUDA and outside autocast, under which
-    the eager forms' matmuls and sums take the autocast dtype."""
-    return states.is_cuda and not torch.is_autocast_enabled(states.device.type)
+    """Whether a call runs on the family's kernels, which compute in fp32: on CUDA unless ``HALO_INKLING2_KERNELS``
+    is off, and outside autocast, under which the eager forms' matmuls and sums take the autocast dtype."""
+    return _KERNELS_ENABLED and states.is_cuda and not torch.is_autocast_enabled(states.device.type)
 
 
 def _block_attention_residual_forward(self, block_states, partial_block_states):
@@ -492,9 +496,10 @@ def apply_inkling2_patches() -> None:
     if message_residual.forward is not _message_attention_residual_forward:
         patch_layer_forward(message_residual, _message_attention_residual_forward)
         patch_layer_forward(message_gate, _message_gate_forward)
-    register_kernel_warmup(warm_attention_residuals)
-    register_kernel_warmup(warm_message_gates)
-    register_kernel_warmup(warm_short_convolutions)
+    if _KERNELS_ENABLED:
+        register_kernel_warmup(warm_attention_residuals)
+        register_kernel_warmup(warm_message_gates)
+        register_kernel_warmup(warm_short_convolutions)
     # A later pass hands each looped layer its messages as an fp32 positional input, which one process keeps fp32. The
     # FSDP2 wrap's forward-input cast would round them to the run dtype at every looped layer, so it is left off.
     for name in ("SlidingLoopDecoderLayer", "FullLoopDecoderLayer"):
