@@ -1,7 +1,8 @@
 """Modal jobs that run one shell command in the Halo image from the mounted checkout, git history included: the CPU
-tests and linters without a GPU, kernel tests on one L4, and GPU tests, microbenchmarks or reference-kit commands on one
-H200. Launch from the repository root: ``modal run -m mini_profile.dev_app::cpu --command "<command>"`` (or ``::l4``,
-``::h200``, or ``::cpu_shards`` for one command over several containers)."""
+tests and linters without a GPU, kernel tests on one L4, GPU tests, microbenchmarks or reference-kit commands on one
+H200, and the same on one B200 in the Blackwell image. Launch from the repository root: ``modal run -m
+mini_profile.dev_app::cpu --command "<command>"`` (or ``::l4``, ``::h200``, ``::b200``, or ``::cpu_shards`` for one
+command over several containers)."""
 
 import os
 import subprocess
@@ -12,6 +13,7 @@ from pathlib import Path
 import modal
 
 IMAGE_TAG = "public.ecr.aws/whitecircle/halo:hopper-1.3.0"
+BLACKWELL_IMAGE_TAG = "public.ecr.aws/whitecircle/halo:blackwell-1.3.0"
 SCRATCH = Path("/mnt/halo")
 CHECKOUT = Path("/checkout")
 
@@ -20,28 +22,34 @@ _OUTPUT_TAIL_CHARS = 60_000
 _H200_CORES = float(os.environ.get("MINI_DEV_H200_CORES", "8"))
 _H200_MINUTES = int(os.environ.get("MINI_DEV_H200_MINUTES", "100"))
 
-image = (
-    modal.Image.from_registry(IMAGE_TAG)
-    .entrypoint([])
-    .env(
-        {
-            "PYTHONPATH": str(CHECKOUT),
-            "PYTHONUNBUFFERED": "1",
-            "PYTHONDONTWRITEBYTECODE": "1",
-            "CUDA_DEVICE_MAX_CONNECTIONS": "1",
-            "HF_HOME": str(SCRATCH / "hf"),
-            "HALO_DATA_ROOT": str(SCRATCH),
-            "GIT_CONFIG_COUNT": "1",
-            "GIT_CONFIG_KEY_0": "safe.directory",
-            "GIT_CONFIG_VALUE_0": "*",
-        }
+
+def _image(tag: str) -> modal.Image:
+    """The Halo image ``tag`` with the checkout mounted over it."""
+    return (
+        modal.Image.from_registry(tag)
+        .entrypoint([])
+        .env(
+            {
+                "PYTHONPATH": str(CHECKOUT),
+                "PYTHONUNBUFFERED": "1",
+                "PYTHONDONTWRITEBYTECODE": "1",
+                "CUDA_DEVICE_MAX_CONNECTIONS": "1",
+                "HF_HOME": str(SCRATCH / "hf"),
+                "HALO_DATA_ROOT": str(SCRATCH),
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": "safe.directory",
+                "GIT_CONFIG_VALUE_0": "*",
+            }
+        )
+        .add_local_dir(
+            Path(__file__).resolve().parents[1],
+            str(CHECKOUT),
+            ignore=["**/__pycache__", "**/*.log", ".ruff_cache", ".pytest_cache"],
+        )
     )
-    .add_local_dir(
-        Path(__file__).resolve().parents[1],
-        str(CHECKOUT),
-        ignore=["**/__pycache__", "**/*.log", ".ruff_cache", ".pytest_cache"],
-    )
-)
+
+
+image = _image(IMAGE_TAG)
 volume = modal.Volume.from_name("confessions", create_if_missing=True, version=2)
 app = modal.App("mini-dev", image=image, volumes={str(SCRATCH): volume})
 
@@ -79,6 +87,11 @@ def run_on_l4(command: str) -> dict:
     return _run(command)
 
 
+@app.function(image=_image(BLACKWELL_IMAGE_TAG), gpu="B200", cpu=8, memory=65536, timeout=100 * 60)
+def run_on_b200(command: str) -> dict:
+    return _run(command)
+
+
 def _report(result: dict) -> None:
     sys.stdout.write(result["output"])
     sys.stdout.write(f"\n[exit {result['exit_code']} after {result['seconds']} s]\n")
@@ -108,3 +121,8 @@ def h200(command: str) -> None:
 @app.local_entrypoint()
 def l4(command: str) -> None:
     _report(run_on_l4.remote(command))
+
+
+@app.local_entrypoint()
+def b200(command: str) -> None:
+    _report(run_on_b200.remote(command))
