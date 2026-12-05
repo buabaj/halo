@@ -90,10 +90,12 @@ def cpu(command: str) -> None:
 
 
 @app.local_entrypoint()
-def cpu_shards(command: str, shards: int) -> None:
-    """Run ``command`` in ``shards`` containers at once, each with ``{shard}`` replaced by its index."""
-    commands = [command.replace("{shard}", str(index)) for index in range(shards)]
-    for index, result in enumerate(run_on_cpu.map(commands)):
+def cpu_shards(command: str, shards: int, only: str = "") -> None:
+    """Run ``command`` in ``shards`` containers at once, each with ``{shard}`` replaced by its index, or in one
+    container for each of the comma-separated indices in ``only``."""
+    indices = [int(index) for index in only.split(",")] if only else list(range(shards))
+    commands = [command.replace("{shard}", str(index)) for index in indices]
+    for index, result in zip(indices, run_on_cpu.map(commands), strict=True):
         sys.stdout.write(f"--- shard {index} ---\n")
         _report(result)
 
