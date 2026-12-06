@@ -8,7 +8,8 @@ import copy
 from unittest import mock
 
 import torch
-from transformers.models.inkling2_loop import modeling_inkling2_loop as modeling
+from transformers.models.inkling2 import modeling_inkling2
+from transformers.models.inkling2_loop import modeling_inkling2_loop
 
 from halo.kernels import l2_clip as clip_kernels
 from halo.kernels import sigmoid_gate as gate_kernels
@@ -157,10 +158,10 @@ def check_negative_controls_fail_the_comparison() -> None:
     assert all(error > bound for error in broken[1:]), f"a gate's lost backward scored {broken[1:]}"
 
 
-def _tiny_model(dtype: torch.dtype = torch.float32) -> torch.nn.Module:
+def _tiny_model(dtype: torch.dtype = torch.float32, family_name: str = "inkling2_loop_text") -> torch.nn.Module:
     apply_inkling2_patches()
     torch.manual_seed(0)
-    return tiny_family_model(TINY_MOE_FAMILIES["inkling2_loop_text"]).to(DEV, dtype)
+    return tiny_family_model(TINY_MOE_FAMILIES[family_name]).to(DEV, dtype)
 
 
 def _module_vjp(forward, module, *inputs):
@@ -175,15 +176,13 @@ def _module_vjp(forward, module, *inputs):
     return (out.detach(), *grads, *(param.grad for param in module.parameters() if param.grad is not None))
 
 
-def check_the_patched_forwards_run_the_kernels_and_match_upstream() -> None:
-    """Every clip and output gate of the tiny model, on the inputs one forward hands it: the patched forward runs its
-    kernel once on CUDA and not under autocast, and agrees with upstream's eager forward there."""
-    model = _tiny_model()
-    patched = (
-        modeling.Inkling2LoopL2Clip,
-        modeling.Inkling2LoopScaledL2Clip,
-        modeling.Inkling2LoopLogScaledL2Clip,
-        modeling.Inkling2LoopGatedOutputProjection,
+def check_the_patched_forwards_run_the_kernels_and_match_upstream(family_name: str, modeling, prefix: str) -> None:
+    """Every clip and output gate of one family's tiny model, on the inputs one forward hands it: the patched forward
+    runs its kernel once on CUDA and not under autocast, and agrees with upstream's eager forward there."""
+    model = _tiny_model(family_name=family_name)
+    patched = tuple(
+        getattr(modeling, f"{prefix}{name}")
+        for name in ("L2Clip", "ScaledL2Clip", "LogScaledL2Clip", "GatedOutputProjection")
     )
     captured: dict[torch.nn.Module, tuple] = {}
     hooks = [
@@ -286,7 +285,17 @@ def run(ctx) -> dict:
         )
     record_check(checks, "repeat_bitwise", check_runs_repeat_bitwise)
     record_check(checks, "negative_controls", check_negative_controls_fail_the_comparison)
-    record_check(checks, "patched_forwards", check_the_patched_forwards_run_the_kernels_and_match_upstream)
+    for family_name, modeling, prefix in (
+        ("inkling2_text", modeling_inkling2, "Inkling2"),
+        ("inkling2_loop_text", modeling_inkling2_loop, "Inkling2Loop"),
+    ):
+        record_check(
+            checks,
+            f"patched_forwards_{family_name}",
+            lambda case=(family_name, modeling, prefix): check_the_patched_forwards_run_the_kernels_and_match_upstream(
+                *case
+            ),
+        )
     record_check(
         checks, "bound_guard_frozen_inputs", check_the_clip_at_its_bound_under_its_guard_and_with_frozen_inputs
     )
