@@ -182,6 +182,8 @@ Each frozen bank dequantizes in one [fused Triton kernel](../optimization/low-pr
 
 One full-attention layer at Inkling-2-Small's shape (48 query and 8 KV heads of 128, relative extent 1024), 8,192 tokens in bf16, forward and backward on one B300: `inkling2_relative_flex` takes 41 ms at a 2.6 GiB peak, eager 166 ms at 61 GiB (`tests/gpu/models/test_inkling2_relative_flex.py`). A padded batch makes one kernel call per row: 4 rows of 2,048 tokens take 18 ms and 8 rows of 1,024 tokens 18 ms at a 2.0 GiB peak.
 
+The 16-bit kernel takes its tiles per architecture (`_kernel_options`). On Hopper they are wider in both backward passes and set in the forward: on one H200 an 8,192-token step's 48 attention calls on Mini take 680 ms with them and 887 ms with the tiles every other architecture keeps. A B200 runs the wider backward tiles 28% slower than its own, so it keeps them.
+
 Environmental GRPO on DAPO-Math-17k, expert LoRA r8, 8× B300 (two vLLM TP2 engines, EP4 trainer), 32 prompts × 8 samples of up to 4,096 tokens, `packed_microbatch_tokens: 8192`: a step takes 322 s on-policy (rollout 125 s, adapter sync 15 s, forward and backward about 200 s) and 194 s with `enable_prefetch: true`, whose rollout overlaps the previous step's training, so its samples come from the policy one step back. Both are measured on steps 2–4.
 
 Inkling-2-Small, LoRA r16 on attention q/k/v/o and the experts, 4× B300 at EP4 with `frozen_quantized_experts`: the load takes about 17 s per rank from local disk. Over 150 steps GSM8K held-out loss goes from 0.549 to 0.136, ARC-Challenge `acc_norm` from 0.777 to 0.779 and HellaSwag (1k) `acc_norm` from 0.752 to 0.756.
