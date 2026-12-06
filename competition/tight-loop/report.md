@@ -253,6 +253,40 @@ Three candidates were left out. Kernels for the L2 clips and the attention's out
 
 W6, the launch counter as a test, is not built either. The checkpointed-step test counts kernel calls and compiles on the tiny model, which covers the regression W6 was meant to catch.
 
+## After the unfreeze
+
+The participant unfroze the tree on 5 December. The frozen tree is the tag `tight-loop-fallback`, and the work below sits on the branch `tight-loop-unfrozen`. The sections above describe the frozen tree.
+
+`HALO_INKLING2_KERNELS=0` keeps the family's kernels on their eager forms. With the switch on, the step-1 loss at 1k×1, 8k×1 and 8k×2 equals the frozen tree's to the bit.
+
+A profile of the frozen tree at 8,192 tokens put the three L2 clips of an attention call at 104.0 ms and the output gate at 102.4 ms of the step's 1,914 ms of GPU time, 5.4% and 5.3%. The attention kernel took 35.5% and the checkpoint recompute 24.9%. At 1,024 tokens the GPU sat idle for 84% of the wall time.
+
+Two more kernel pairs followed, `halo/kernels/l2_clip.py` and `halo/kernels/sigmoid_gate.py`, 248 lines with their patch in the family module. The subset run of that tree passes every check:
+
+| Point | Frozen tree | With the clip and gate kernels |
+|---|---|---|
+| 1k×1 | 1.127 | 1.161 |
+| 4k×1 | 1.502 | 1.508 |
+| 8k×1 | 1.523 | 1.628 |
+| 8k×2 | 1.528 | 1.631 |
+| Gain over the four | 1.409 | 1.468 |
+
+Both runs are 3 repeats a side on one H200, in different containers. The step-1 loss at 1k×1 moved from 1.27988 to 1.28458, inside a band that ends at 1.28710, so a further change that moves it up by 0.2% fails that check.
+
+`gradient_checkpointing_plan: auto` now plans a looped model per layer call, where it refused Mini before. It reads what each of the 48 layer calls leaves allocated in the second step and runs the smallest without a checkpoint while the predicted peak stays one call under its limit, which `gradient_checkpointing_plan_peak_gib` caps. It stays off by default, and the kit's config does not name it, so it is in no scored number. With the ceiling at the base's peak, 2 launches a side on one H200:
+
+| Point | Fully checkpointed | Planned | Planned peak | Base peak |
+|---|---|---|---|---|
+| 1k×1 | 1,346 and 1,330 tokens/s | 1,327 and 1,337 | 53.06 GiB | 53.63 GiB |
+| 8k×1 | 4,436 and 4,436 | 4,586 and 4,592 | 79.56 GiB | 84.21 GiB |
+| 8k×2 | 4,579 and 4,579 | 4,709 and 4,712 | 105.52 GiB | 119.16 GiB |
+
+The plan gains 3.4% and 2.9% at 8,192 tokens and nothing at 1,024. Its losses equal full checkpointing's through step 3 and differ after it by at most 2.29% at 1k×1 and 0.20% at 8,192 tokens.
+
+A microbenchmark swept the attention kernel's tiles on the H200. The shipped tiles take 887 ms of a step's attention calls at 8,192 tokens, and the best choice, backward tiles `BLOCK_N1` and `BLOCK_M2` at 128 with forward tiles of 128 by 32, takes 680 ms. The same backward tiles run 28% slower than the shipped ones on a B200, so a change would be per architecture. The file is unchanged, and the participant has the account.
+
+On one B200 in the Blackwell image the three kernel test files pass at `34c214f7`, and one cold launch at 8k×1 measured 5,777.2 tokens a second at a 62.9 GiB peak.
+
 ## The whole CPU suite
 
 All 1,271 test files of the CPU tier ran on the frozen tree and on the base. The head passes 24,238 tests and the base 24,207, each side skips 1,270, and the same 51 fail on both, so no test changes outcome. The head has 34 tests the base lacks, all added with the changes and all passing. The base has 3 the head lacks: two asserted that the fused loss refuses a softcapped head and a vocabulary cut, which W1 replaced with tests that it scores them, and one was renamed.
@@ -272,12 +306,17 @@ The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000
 
 ## Spend
 
-About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
+About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
 
 ## Files
 
 - `full-933da664/`: the full run's `result.json`, its console and `report.txt`, the kit's table and result block.
 - `subset-933da664/`: the subset run's `result.json` and console.
+- `subset-0ef0503c/`: the same for the tree with the clip and gate kernels.
+- `w7-per-call-plan/` and `w10-l2-clip-output-gate/`: the planned and fully checkpointed launches at three shapes, before and after the clip and gate kernels, produced by `mini_profile/plan_measure.sh`.
+- `profile-head-933da664/`: the frozen tree's profile.
+- `attention-tiles/`: the tile sweep on the H200 and four choices on a B200, produced by `mini_profile/flex_tile_sweep.py`.
+- `blackwell-b200-34c214f7.txt`: the Blackwell run.
 - `cpu-suite-905de42f/summary.json`: the CPU suite's totals on both sides, the tests only one side has and the 51 that fail on both.
 - `w1-fused-loss/`, `w3-unweighted-norm/`, `w4b-message-read/`, `w2-softcapped-swiglu/`: the kit's `result.json` of each run, and per-step recordings of the first two.
 - `w8-block-residual/`: the kit's `result.json` with the block residual, the tile sweep and the two later runs of the residual bench.
