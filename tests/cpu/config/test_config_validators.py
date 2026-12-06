@@ -48,6 +48,16 @@ def test_an_efficiency_knob_needs_the_efficiency_callback(knob, value):
     assert getattr(CommonScriptArguments(enable_efficiency_metrics=True, **{knob: value}), knob) == value
 
 
+def test_the_checkpointing_plans_peak_ceiling_needs_the_plan_and_a_positive_size():
+    knob = "gradient_checkpointing_plan_peak_gib"
+    with pytest.raises(ValueError, match=rf"gradient_checkpointing_plan off {_REFUSED}.*{knob}"):
+        CommonScriptArguments(**{knob: 80.0})
+    for value in (0.0, -1.0, math.nan, math.inf):
+        with pytest.raises(ValueError, match=knob):
+            CommonScriptArguments(gradient_checkpointing_plan="auto", **{knob: value})
+    assert getattr(CommonScriptArguments(gradient_checkpointing_plan="auto", **{knob: 53.63}), knob) == 53.63
+
+
 @pytest.mark.parametrize("mode", ["none", "aux_loss"])
 def test_a_balancing_rate_is_refused_under_a_mode_that_takes_no_sign_step(mode):
     with pytest.raises(ValueError, match=rf"router_balancing_rate=0.01 has no effect under moe_balancing: {mode}"):

@@ -281,11 +281,19 @@ class CommonScriptArguments(TorchProfilerArguments, CheckpointArguments, ModelLo
         metadata={
             "help": "auto: measure one fully checkpointed step, then checkpoint only every k-th text decoder layer "
             "(or none) while the predicted peak fits the device memory budget, one plan for every rank; a "
-            "relaunch into the same output_dir after an unfinished run checkpoints at least one step more. Packed "
-            "SFT rows only; refused under PP, torch_compile, auto_find_batch_size, RL rollouts, multimodal rows, "
-            "activation offload, an explicit every_n_layers, model-level checkpointing or gradient_checkpointing "
-            "off. "
+            "relaunch into the same output_dir after an unfinished run checkpoints at least one step more. A model "
+            "that loops layers (Inkling-2-Mini) is planned per layer call. Packed SFT rows only, or unpacked rows "
+            "of a looped model on one rank; refused under PP, torch_compile, auto_find_batch_size, RL rollouts, "
+            "multimodal rows, activation offload, an explicit every_n_layers, model-level checkpointing or "
+            "gradient_checkpointing off. "
             "See agent-docs/training-methods/callbacks.md#gradientcheckpointingplancallback."
+        },
+    )
+    gradient_checkpointing_plan_peak_gib: float | None = field(
+        default=None,
+        metadata={
+            "help": "Ceiling on the peak allocated GPU memory, in GiB, that gradient_checkpointing_plan: auto plans "
+            "up to, below its device memory budget. Unset: the device budget alone."
         },
     )
     enable_efficiency_metrics: bool = field(
@@ -397,6 +405,13 @@ class CommonScriptArguments(TorchProfilerArguments, CheckpointArguments, ModelLo
         require_finite(owner, gt=0, **present(num_full_model_params=self.num_full_model_params))
         require_finite(owner, gt=0, router_balancing_rate=self.router_balancing_rate)
         require_int(owner, ge=0, max_consecutive_nonfinite_steps=self.max_consecutive_nonfinite_steps)
+        require_finite(
+            owner, gt=0, **present(gradient_checkpointing_plan_peak_gib=self.gradient_checkpointing_plan_peak_gib)
+        )
+        if self.gradient_checkpointing_plan == "off":
+            reject_non_default_args(
+                "A run with gradient_checkpointing_plan off", self, "gradient_checkpointing_plan_peak_gib"
+            )
         if self.force_chat_template and not self.chat_template:
             raise ValueError(f"{owner}: force_chat_template: true has no chat_template to apply. Set one, or drop it.")
         self._reject_unusable_shard_size()

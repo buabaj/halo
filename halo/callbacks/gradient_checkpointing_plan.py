@@ -1,5 +1,6 @@
 """``gradient_checkpointing_plan: auto``: measure one fully checkpointed step, agree a lighter policy across the world,
-apply it from the next step, and record it in ``output_dir``, whose unfinished plan floors the next run's."""
+apply it from the next step, and record it in ``output_dir``, whose unfinished plan floors the next run's. A model that
+loops some of its layers takes its policy per layer call."""
 
 from __future__ import annotations
 
@@ -24,18 +25,23 @@ from halo.models.gradient_checkpointing_plan import (
     PLAN_OFF_REMEDY,
     RUN_PLAN_VERSION,
     GradientCheckpointingPlan,
+    LayerCalls,
     PlanContext,
     StepMemory,
     apply_checkpointing_policy,
     candidate_policies,
+    checkpointed_call_floor,
     fingerprint_mismatches,
+    install_call_policy,
     plan_budget_bytes,
     plan_layers,
     recompute_floor_index,
     reject_unplannable_run,
+    require_call_tokens,
     resolve_policy,
+    resolve_unchecked_calls,
 )
-from halo.models.introspection.loops import is_looped
+from halo.models.introspection.loops import is_looped, layer_passes
 from halo.runtime.consensus import (
     DeferredRankFailure,
     barrier_on_exit,
@@ -85,17 +91,22 @@ CUDA_MEMORY = MemoryReader(
 class StepMemoryProbe:
     """One step's :class:`~halo.models.gradient_checkpointing_plan.StepMemory`, from a wrapper on every plan layer's
     checkpoint function, inside the recompute scope it installs: the peak at each micro-step's first backward
-    recompute, each recompute's allocation delta, a checkpoint's input size and the peak before the optimizer step.
+    recompute, each call's recompute allocation delta, a checkpoint's input size and the peak before the optimizer step.
     transformers checkpoints a layer's ``forward``, inside its module hooks, so only the checkpointed function runs again
-    in the recompute. Early stop is off for the step, so a non-reentrant recompute runs to its layer's end."""
+    in the recompute. Early stop is off for the step, so a non-reentrant recompute runs to its layer's end.
+    ``layer_calls`` is the layer calls of one forward on a model that loops layers, which the reading then prices one
+    by one."""
 
-    def __init__(self, model, reader: MemoryReader):
+    def __init__(self, model, reader: MemoryReader, layer_calls: int = 0):
         self._reader = reader
         self._head_phase_peak = 0
         self._backward_peak: int | None = None
-        self._recompute: list[int] = []
+        self._recompute: dict[int, int] = {}
         self._layer_input = 0
+        self._tokens = 0
         self._in_backward_recompute = False
+        self._layer_calls = layer_calls
+        self._calls = LayerCalls(model, layer_calls) if layer_calls else None
         self._checkpoint_funcs = {layer: layer._gradient_checkpointing_func for layer in plan_layers(model)}
         for layer, checkpoint in self._checkpoint_funcs.items():
             layer._gradient_checkpointing_func = self._measuring(checkpoint)
@@ -112,6 +123,8 @@ class StepMemoryProbe:
         checkpointed)."""
         for layer, checkpoint in self._checkpoint_funcs.items():
             layer._gradient_checkpointing_func = checkpoint
+        if self._calls is not None:
+            self._calls.remove()
         self._early_stop.__exit__(None, None, None)
         if not self._recompute:
             return None
@@ -120,10 +133,12 @@ class StepMemoryProbe:
             peak=peak,
             head_phase_peak=self._head_phase_peak,
             backward_peak=peak if self._backward_peak is None else self._backward_peak,
-            layer_recompute_bytes=max(self._recompute),
+            layer_recompute_bytes=max(self._recompute.values()),
             layer_input_bytes=self._layer_input,
             reserved_peak=self._reader.reserved_peak(),
             non_torch_bytes=self._reader.non_torch(),
+            call_recompute_bytes=tuple(self._recompute.get(call, 0) for call in range(self._layer_calls)),
+            tokens=self._tokens,
         )
 
     def _measuring(self, checkpoint: Callable) -> Callable:
@@ -131,22 +146,25 @@ class StepMemoryProbe:
 
         @functools.wraps(checkpoint)
         def measuring(function: Callable, *args, **kwargs):
-            return checkpoint(functools.partial(self._measure, function), *args, **kwargs)
+            call = 0 if self._calls is None else self._calls.take()
+            return checkpoint(functools.partial(self._measure, function, call), *args, **kwargs)
 
         return measuring
 
-    def _measure(self, function: Callable, *args, **kwargs):
+    def _measure(self, function: Callable, call: int, *args, **kwargs):
         if not in_backward_pass():
             self._in_backward_recompute = False
             if args and isinstance(args[0], torch.Tensor):
                 self._layer_input = args[0].untyped_storage().nbytes()
+            if self._calls is not None:
+                self._tokens = max(self._tokens, require_call_tokens(args))
             return function(*args, **kwargs)
         if not self._in_backward_recompute:
             self._head_phase_peak = max(self._head_phase_peak, self._reader.peak())
             self._in_backward_recompute = True
         start = self._reader.allocated()
         output = function(*args, **kwargs)
-        self._recompute.append(self._reader.allocated() - start)
+        self._recompute[call] = max(self._recompute.get(call, 0), self._reader.allocated() - start)
         return output
 
 
@@ -155,7 +173,7 @@ def step_memory_across_ranks(local: StepMemory) -> StepMemory:
     with the input and grows with the peaks and recompute bytes, and the budget shrinks with non-torch bytes and the
     reserved ratio. The ratio is each rank's own; the world's reserved peak is the world peak at the largest."""
     ratio = -(-local.reserved_peak * RESERVED_RATIO_SCALE // max(local.peak, 1))
-    peak, head, backward, recompute, neg_input, world_ratio, non_torch = rank_max(
+    peak, head, backward, recompute, neg_input, world_ratio, non_torch, tokens, *calls = rank_max(
         [
             local.peak,
             local.head_phase_peak,
@@ -164,10 +182,12 @@ def step_memory_across_ranks(local: StepMemory) -> StepMemory:
             -local.layer_input_bytes,
             ratio,
             local.non_torch_bytes,
+            local.tokens,
+            *local.call_recompute_bytes,
         ]
     )
     reserved = -(-peak * world_ratio // RESERVED_RATIO_SCALE)
-    return StepMemory(peak, head, backward, recompute, -neg_input, reserved, non_torch)
+    return StepMemory(peak, head, backward, recompute, -neg_input, reserved, non_torch, tuple(calls), tokens)
 
 
 def agree_plan(plan: GradientCheckpointingPlan) -> None:
@@ -200,26 +220,35 @@ def _read_gradient_checkpointing_plan(path: str) -> GradientCheckpointingPlan | 
                 f"{path} has record version {raw.get('version')!r}, not {RUN_PLAN_VERSION}: it sets no floor here."
             )
         return None
-    return GradientCheckpointingPlan(**raw)
+    return GradientCheckpointingPlan(**{**raw, "unchecked_calls": tuple(raw.get("unchecked_calls", ()))})
 
 
-def restore_recompute_floor(output_dir: str, fingerprint: dict, num_layers: int) -> int:
-    """COLLECTIVE: the floor index a previous run's record sets on this run's plan. Each rank reads its own node's copy
-    and the world takes the highest floor; an unreadable copy raises on every rank."""
+def restore_recompute_floor(output_dir: str, fingerprint: dict, num_layers: int, layer_calls: int = 0) -> int:
+    """COLLECTIVE: the floor a previous run's record sets on this run's plan: an index into the candidate policies,
+    or, on a model that loops layers and makes ``layer_calls`` a forward, the calls that stay checkpointed. Each rank
+    reads its own node's copy and the world takes the highest floor; an unreadable copy raises on every rank."""
     path = os.path.join(output_dir, RUN_PLAN_FILE)
     guard = DeferredRankFailure(f"Reading {path} (delete it on every node to plan without its floor)", ValueError)
     record = guard.run(lambda: _read_gradient_checkpointing_plan(path))
-    floor = guard.run(lambda: recompute_floor_index(record, fingerprint, num_layers))
+    if layer_calls:
+        floor = guard.run(lambda: checkpointed_call_floor(record, fingerprint, layer_calls))
+    else:
+        floor = guard.run(lambda: recompute_floor_index(record, fingerprint, num_layers))
     guard.reject()
     world_floor = rank_max([floor])[0]
     if is_global_main_process():
         mismatches = fingerprint_mismatches(record.fingerprint, fingerprint) if record is not None else []
         if world_floor:
+            tighter = (
+                f"at least {world_floor} of its {layer_calls} layer calls"
+                if layer_calls
+                else f"at least one step more: every_n_layers={candidate_policies(num_layers)[world_floor]} or "
+                "tighter (0 = off, 1 = every layer)"
+            )
             logger.warning(
                 f"A run that left {path} ended before it finished training on its checkpointing plan (an OOM, a "
-                f"crash or a preemption), so this run checkpoints at least one step more: every_n_layers="
-                f"{candidate_policies(num_layers)[world_floor]} or tighter (0 = off, 1 = every layer). Delete the "
-                f"file on every node to plan without that floor."
+                f"crash or a preemption), so this run checkpoints {tighter}. Delete the file on every node to plan "
+                f"without that floor."
             )
         elif mismatches:
             logger.warning(f"{path} was made for other inputs ({'; '.join(mismatches)}): it sets no floor here.")
@@ -232,13 +261,14 @@ def build_plan_context(
     parallelism_config: ParallelismConfig,
     trainer_cls: type,
     *,
-    packed_rows: bool,
+    packed_rows: bool | None,
     multimodal_rows: bool,
 ) -> PlanContext:
     """The refusal facts of this run, ``packed_rows`` and ``multimodal_rows`` as its collator builds them."""
     gc_kwargs = training_config.gradient_checkpointing_kwargs or {}
     return PlanContext(
         num_layers=len(plan_layers(model)),
+        layer_calls=sum(layer_passes(model.config)) if is_looped(model.config) else 0,
         gradient_checkpointing=bool(training_config.gradient_checkpointing),
         every_n_layers_configured="every_n_layers" in gc_kwargs,
         offload=bool(gc_kwargs.get("offload", False)),
@@ -249,7 +279,7 @@ def build_plan_context(
         packed_rows=packed_rows,
         multimodal_rows=multimodal_rows,
         ep_group_size=parallelism_config.ep_group_size,
-        looped_layers=is_looped(model.config),
+        world_size=get_global_world_size(),
     )
 
 
@@ -283,20 +313,23 @@ def build_plan_fingerprint(
 
 class GradientCheckpointingPlanCallback(TrainerCallback):
     """Measure this process's step :data:`MEASURE_STEP` fully checkpointed and checkpoint only what the budget needs
-    from the next step on, never below ``floor_index``. The record is written unfinished and train end marks it
-    finished, so the next run knows whether this one survived its plan."""
+    from the next step on, never below ``floor`` (:func:`restore_recompute_floor`) nor past ``peak_ceiling_bytes`` of
+    allocated memory. The record is written unfinished and train end marks it finished, so the next run knows whether
+    this one survived its plan."""
 
     def __init__(
         self,
         context: PlanContext,
         *,
         total_device_bytes: int,
-        floor_index: int = 0,
+        floor: int = 0,
+        peak_ceiling_bytes: int | None = None,
         reader: MemoryReader = CUDA_MEMORY,
     ):
         self.context = context
         self.total_device_bytes = total_device_bytes
-        self.floor_index = floor_index
+        self.floor = floor
+        self.peak_ceiling_bytes = peak_ceiling_bytes
         self.reader = reader
         self.plan: GradientCheckpointingPlan | None = None
         self._steps_begun = 0
@@ -305,7 +338,7 @@ class GradientCheckpointingPlanCallback(TrainerCallback):
     def on_step_begin(self, args, state, control, model=None, **kwargs):
         self._steps_begun += 1
         if self.plan is None and self._steps_begun == MEASURE_STEP:
-            self._probe = StepMemoryProbe(model, self.reader)
+            self._probe = StepMemoryProbe(model, self.reader, self.context.layer_calls)
 
     def on_pre_optimizer_step(self, args, state, control, **kwargs):
         if self._probe is not None:
@@ -321,21 +354,34 @@ class GradientCheckpointingPlanCallback(TrainerCallback):
             "The checkpointing plan's measurement",
         )
         world = step_memory_across_ranks(reading)
-        budget = plan_budget_bytes(world, self.total_device_bytes, self.context.ep_group_size)
-        every_n, predicted = resolve_policy(world, self.context.num_layers, budget, self.floor_index)
-        self.plan = GradientCheckpointingPlan(every_n_layers=every_n, fingerprint=self.context.fingerprint)
+        budget = plan_budget_bytes(world, self.total_device_bytes, self.context.ep_group_size, self.peak_ceiling_bytes)
+        gib = 2**30
+        if self.context.loops_layers:
+            every_n = 1
+            unchecked, predicted = resolve_unchecked_calls(world, budget, self.floor)
+            floor = f", at least {self.floor} checkpointed" if self.floor else ""
+            policy = f"{len(unchecked)} of {self.context.layer_calls} layer calls unchecked{floor} {list(unchecked)}"
+        else:
+            unchecked = ()
+            every_n, predicted = resolve_policy(world, self.context.num_layers, budget, self.floor)
+            floored = candidate_policies(self.context.num_layers)[self.floor]
+            policy = (
+                f"every_n_layers={every_n} (0 = off{f', floored at every_n_layers={floored}' if self.floor else ''})"
+            )
+        self.plan = GradientCheckpointingPlan(
+            every_n_layers=every_n, fingerprint=self.context.fingerprint, unchecked_calls=unchecked
+        )
         agree_plan(self.plan)
         apply_checkpointing_policy(model, every_n)
+        if self.context.loops_layers:
+            # One rank falls back to full checkpointing on a micro-batch larger than the measured one; across ranks
+            # the fallback would differ by rank, and the rows are packed alike.
+            max_tokens = world.tokens if self.context.world_size == 1 else None
+            install_call_policy(model, unchecked, self.context.layer_calls, max_tokens)
         save_gradient_checkpointing_plan(args.output_dir, self.plan)
         if is_global_main_process():
-            gib = 2**30
-            floor = (
-                f", floored at every_n_layers={candidate_policies(self.context.num_layers)[self.floor_index]}"
-                if self.floor_index
-                else ""
-            )
             logger.info(
-                f"Checkpointing plan at step {state.global_step}: every_n_layers={every_n} (0 = off{floor}), "
+                f"Checkpointing plan at step {state.global_step}: {policy}, "
                 f"predicted peak {predicted / gib:.2f} GiB allocated against a {budget / gib:.2f} GiB budget (fully "
                 f"checkpointed: peak {world.peak / gib:.2f} GiB, reserved {world.reserved_peak / gib:.2f} GiB, one "
                 f"layer's activations {world.layer_recompute_bytes / gib:.3f} GiB)."
@@ -352,11 +398,13 @@ def build_gradient_checkpointing_plan_callback(
     parallelism_config: ParallelismConfig,
     trainer_cls: type,
     *,
-    packed_rows: bool,
+    packed_rows: bool | None,
     multimodal_rows: bool,
+    peak_ceiling_gib: float | None = None,
 ) -> GradientCheckpointingPlanCallback:
-    """COLLECTIVE: the callback, floored by the record in ``output_dir`` and budgeted on the world's smallest device.
-    Raises ``ValueError`` with every reason the run cannot take a plan, and on every rank when fingerprints differ."""
+    """COLLECTIVE: the callback, floored by the record in ``output_dir`` and budgeted on the world's smallest device,
+    under ``peak_ceiling_gib`` of allocated memory when set. Raises ``ValueError`` with every reason the run cannot take
+    a plan, and on every rank when fingerprints differ."""
     if not torch.cuda.is_available():
         raise ValueError("gradient_checkpointing_plan: auto measures CUDA allocator readings and needs a GPU.")
     context = build_plan_context(
@@ -383,5 +431,10 @@ def build_gradient_checkpointing_plan_callback(
         "The gradient-checkpointing plan's inputs",
         "gradient_checkpointing_plan: auto plans one policy for every rank; set it to off on a mixed cluster.",
     )
-    floor_index = restore_recompute_floor(training_config.output_dir, fingerprint, context.num_layers)
-    return GradientCheckpointingPlanCallback(context, total_device_bytes=total_device_bytes, floor_index=floor_index)
+    floor = restore_recompute_floor(training_config.output_dir, fingerprint, context.num_layers, context.layer_calls)
+    return GradientCheckpointingPlanCallback(
+        context,
+        total_device_bytes=total_device_bytes,
+        floor=floor,
+        peak_ceiling_bytes=None if peak_ceiling_gib is None else int(peak_ceiling_gib * 2**30),
+    )

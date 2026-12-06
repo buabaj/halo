@@ -42,6 +42,7 @@ _EXPECTED = {
         "dataset": "'/path/to/dataset'",
         "dataset_ratio": "None",
         "gradient_checkpointing_plan": "'off'",
+        "gradient_checkpointing_plan_peak_gib": "None",
         "enable_efficiency_metrics": "False",
         "enable_moe_metrics": "True",
         "enable_torch_profiler": "False",

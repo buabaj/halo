@@ -1,8 +1,11 @@
-"""The gradient-checkpointing plan: which text decoder layers a run checkpoints, chosen from one fully checkpointed
-step. Policies replay the same forward, so losses and gradients match full checkpointing on deterministic kernels."""
+"""The gradient-checkpointing plan: which text decoder layers a run checkpoints, or which calls of them on a model
+that loops some, chosen from one fully checkpointed step. Policies replay the same forward, so losses and gradients
+match full checkpointing on deterministic kernels."""
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -12,7 +15,7 @@ from transformers.modeling_layers import GradientCheckpointingLayer
 from halo.models.introspection.module_tree import backbone_with_layers, decoder_layers
 from halo.models.introspection.unwrapping import base_transformers_model
 
-RUN_PLAN_VERSION = 1
+RUN_PLAN_VERSION = 2
 CHECKPOINTING_OFF = 0
 # Device share a prediction may fill. Dropless EP routing moves the hot rank's receive count from step to
 # step, so an EP group plans with more headroom than its measured step showed.
@@ -27,7 +30,9 @@ PLAN_OFF_REMEDY = (
 class StepMemory:
     """Bytes. ``head_phase_peak`` is the peak before the first backward recompute, ``backward_peak`` before the
     optimizer step; ``layer_recompute_bytes`` is what one layer's recompute leaves allocated (its uncheckpointed saved
-    set) and ``non_torch_bytes`` the memory outside the allocator (CUDA context, DeepEP and NCCL buffers)."""
+    set) and ``non_torch_bytes`` the memory outside the allocator (CUDA context, DeepEP and NCCL buffers).
+    ``call_recompute_bytes`` holds the same per layer call in forward order, 0 for a call that never recomputed, and
+    ``tokens`` is the largest micro-batch of the step."""
 
     peak: int
     head_phase_peak: int
@@ -36,13 +41,18 @@ class StepMemory:
     layer_input_bytes: int
     reserved_peak: int
     non_torch_bytes: int
+    call_recompute_bytes: tuple[int, ...] = ()
+    tokens: int = 0
 
 
 @dataclass(frozen=True)
 class PlanContext:
-    """The rank-uniform facts the refusal rules read, and the fingerprint a recorded plan is valid for."""
+    """The rank-uniform facts the refusal rules read, and the fingerprint a recorded plan is valid for. ``layer_calls``
+    counts the layer calls of one forward on a model that loops some of its layers, and is 0 on any other;
+    ``packed_rows`` is None for a trainer that does not state its rows."""
 
     num_layers: int
+    layer_calls: int
     gradient_checkpointing: bool
     every_n_layers_configured: bool
     offload: bool
@@ -50,19 +60,27 @@ class PlanContext:
     torch_compile: bool
     trains_on_generated_rollouts: bool
     auto_find_batch_size: bool
-    packed_rows: bool
+    packed_rows: bool | None
     multimodal_rows: bool
     ep_group_size: int
-    looped_layers: bool
+    world_size: int
     fingerprint: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def loops_layers(self) -> bool:
+        return self.layer_calls > 0
 
 
 @dataclass(frozen=True)
 class GradientCheckpointingPlan:
+    """``unchecked_calls`` is a looped model's policy, the layer calls that run without a checkpoint by their position
+    in the forward, under ``every_n_layers`` 1."""
+
     every_n_layers: int
     fingerprint: dict[str, Any]
     finished: bool = False
     version: int = RUN_PLAN_VERSION
+    unchecked_calls: tuple[int, ...] = ()
 
 
 def refusal_reasons(ctx: PlanContext) -> list[str]:
@@ -93,18 +111,16 @@ def refusal_reasons(ctx: PlanContext) -> list[str]:
         reasons.append(
             "auto_find_batch_size answers an OOM by halving the batch mid-run, under a plan measured for the full one"
         )
-    if not ctx.packed_rows:
+    # One rank checkpoints a micro-batch larger than the measured one in full; across ranks that choice would differ
+    # by rank, and FSDP2's gathers with it.
+    if not ctx.packed_rows and not (ctx.packed_rows is False and ctx.loops_layers and ctx.world_size == 1):
         reasons.append(
             "the collator does not pack the rows, so micro-batches vary in token count and the measured step need "
-            "not be the largest (SFT packs them under packing: true or from a corpus pre-processed packed)"
+            "not be the largest (SFT packs them under packing: true or from a corpus pre-processed packed, and "
+            "plans a looped model's unpacked rows on one rank, where a larger micro-batch is checkpointed in full)"
         )
     if ctx.multimodal_rows:
         reasons.append("multimodal rows: vision activations do not scale with the measured text shape")
-    if ctx.looped_layers:
-        reasons.append(
-            "the model loops some of its layers (Inkling-2-Mini): an unchecked looped layer keeps one activation set "
-            "per pass, where the plan prices one per layer"
-        )
     return reasons
 
 
@@ -147,12 +163,16 @@ def candidate_policies(num_layers: int) -> list[int]:
     return [*policies, 1]
 
 
-def plan_budget_bytes(step: StepMemory, total_device_bytes: int, ep_group_size: int) -> int:
+def plan_budget_bytes(
+    step: StepMemory, total_device_bytes: int, ep_group_size: int, peak_ceiling_bytes: int | None = None
+) -> int:
     """The budget fraction net of the memory outside the allocator, scaled by the measured allocated-to-reserved ratio,
-    since the device holds what the allocator reserves, fragmentation included."""
+    since the device holds what the allocator reserves, fragmentation included; no more than ``peak_ceiling_bytes`` of
+    allocated memory when the run sets one."""
     fraction = EP_BUDGET_FRACTION if ep_group_size > 1 else DENSE_BUDGET_FRACTION
     device_share = int(total_device_bytes * fraction) - step.non_torch_bytes
-    return device_share * step.peak // max(step.reserved_peak, step.peak)
+    budget = device_share * step.peak // max(step.reserved_peak, step.peak)
+    return budget if peak_ceiling_bytes is None else min(budget, peak_ceiling_bytes)
 
 
 def resolve_policy(step: StepMemory, num_layers: int, budget_bytes: int, floor_index: int = 0) -> tuple[int, int]:
@@ -162,6 +182,36 @@ def resolve_policy(step: StepMemory, num_layers: int, budget_bytes: int, floor_i
         if predicted <= budget_bytes or k == 1:
             return k, predicted
     raise AssertionError("unreachable: full checkpointing is always a candidate")
+
+
+def predict_unchecked_peak(step: StepMemory, unchecked_calls: Collection[int]) -> int:
+    """An upper bound. A call that stops being checkpointed holds its ``call_recompute_bytes`` less its input from
+    its forward until its own backward, so the head phase holds every such call's. The backward of a call holds those
+    of the unchecked calls before it beside what the measured backward held there, the call's own set included, so the
+    backward holds at most every unchecked call's but the last call's."""
+    calls = step.call_recompute_bytes
+    held = {index: calls[index] - step.layer_input_bytes for index in unchecked_calls}
+    backward = step.backward_peak + sum(extra for index, extra in held.items() if index < len(calls) - 1)
+    return max(step.head_phase_peak + sum(held.values()), backward, step.peak)
+
+
+def resolve_unchecked_calls(
+    step: StepMemory, budget_bytes: int, checkpointed_floor: int = 0
+) -> tuple[tuple[int, ...], int]:
+    """A looped model's policy: the calls that run without a checkpoint, with the predicted peak. Calls are taken
+    cheapest first, the later of two equal ones first, while the prediction leaves the budget one more call of slack,
+    the largest one's, so a thin margin keeps every call checkpointed; a call that never recomputed has no price and
+    stays checkpointed, and so do at least ``checkpointed_floor`` calls."""
+    calls = step.call_recompute_bytes
+    slack = max(calls, default=0)
+    unchecked: list[int] = []
+    for index in sorted((index for index, held in enumerate(calls) if held), key=lambda index: (calls[index], -index)):
+        if len(unchecked) >= len(calls) - checkpointed_floor:
+            break
+        if predict_unchecked_peak(step, [*unchecked, index]) + slack > budget_bytes:
+            break
+        unchecked.append(index)
+    return tuple(sorted(unchecked)), predict_unchecked_peak(step, unchecked)
 
 
 def fingerprint_mismatches(saved: dict[str, Any], live: dict[str, Any]) -> list[str]:
@@ -188,6 +238,16 @@ def recompute_floor_index(
     return min(policies.index(record.every_n_layers) + 1, len(policies) - 1)
 
 
+def checkpointed_call_floor(
+    record: GradientCheckpointingPlan | None, fingerprint: dict[str, Any], layer_calls: int
+) -> int:
+    """A looped model's floor, the calls that stay checkpointed: after a plan the previous run ended before finishing
+    on, all but half of those it ran unchecked. 0 without a record for these inputs or a finished run."""
+    if record is None or record.finished or fingerprint_mismatches(record.fingerprint, fingerprint):
+        return 0
+    return layer_calls - len(record.unchecked_calls) // 2
+
+
 def plan_layers(model: torch.nn.Module) -> list[GradientCheckpointingLayer]:
     """The text decoder list, or none when its layers are not all ``GradientCheckpointingLayer``. A multimodal
     checkpoint's vision blocks keep their flags, as a text run never calls them."""
@@ -207,3 +267,75 @@ def apply_checkpointing_policy(model: torch.nn.Module, every_n_layers: int) -> i
     for index, layer in enumerate(layers):
         layer.gradient_checkpointing = every_n_layers != CHECKPOINTING_OFF and index % every_n_layers == 0
     return sum(layer.gradient_checkpointing for layer in layers)
+
+
+def require_call_tokens(args: tuple) -> int:
+    """Batch times length of the hidden state a decoder layer's checkpoint is called with first."""
+    hidden = args[0] if args else None
+    if not isinstance(hidden, torch.Tensor) or hidden.dim() < 2:
+        raise RuntimeError(
+            "A decoder layer's checkpoint was called without its hidden state as the first positional argument, so "
+            f"the checkpointing plan cannot size the micro-batch. {PLAN_OFF_REMEDY}."
+        )
+    return hidden.shape[0] * hidden.shape[1]
+
+
+class LayerCalls:
+    """Numbers the plan layers' calls within one forward of ``per_forward``, a looped layer's once per pass. The
+    checkpoint function runs once per call of a training forward and never in a recompute, so it takes the numbers,
+    and a pre-hook on the decoder restarts them."""
+
+    def __init__(self, model: torch.nn.Module, per_forward: int):
+        self._next = 0
+        self._per_forward = per_forward
+        self._handle = backbone_with_layers(base_transformers_model(model)).register_forward_pre_hook(self._restart)
+
+    def take(self) -> int:
+        if self._next >= self._per_forward:
+            raise RuntimeError(
+                f"A forward made more than the {self._per_forward} decoder layer calls the checkpointing plan numbers: "
+                "the decoder was entered without its module call (a wrapper calling its forward directly), or it "
+                f"loops other than its config declares. {PLAN_OFF_REMEDY}."
+            )
+        self._next += 1
+        return self._next - 1
+
+    def remove(self) -> None:
+        self._handle.remove()
+
+    def _restart(self, module: torch.nn.Module, args: tuple) -> None:
+        self._next = 0
+
+
+class CallPolicy:
+    """A plan layer's checkpoint function under a per-call policy: the calls ``unchecked`` names, by position in the
+    forward, run without a checkpoint. A micro-batch of more than ``max_tokens`` tokens, which the plan never
+    measured, is checkpointed in full."""
+
+    def __init__(self, checkpoint: Callable, calls: LayerCalls, unchecked: frozenset[int], max_tokens: int | None):
+        # Keeps the scoped marker and the ``__wrapped__`` chain to the installed ``partial``.
+        functools.update_wrapper(self, checkpoint)
+        self.calls = calls
+        self._unchecked = unchecked
+        self._max_tokens = max_tokens
+
+    def __call__(self, function: Callable, *args, **kwargs):
+        measured = self._max_tokens is None or require_call_tokens(args) <= self._max_tokens
+        if self.calls.take() in self._unchecked and measured:
+            return function(*args, **kwargs)
+        return self.__wrapped__(function, *args, **kwargs)
+
+
+def install_call_policy(
+    model: torch.nn.Module, unchecked_calls: Collection[int], layer_calls: int, max_tokens: int | None
+) -> None:
+    """Put every plan layer's checkpoint function under one :class:`CallPolicy` over the ``layer_calls`` of a forward,
+    in place of any installed before. ``max_tokens`` is None where every micro-batch is planned alike, as across
+    ranks, which must checkpoint the same calls."""
+    calls = LayerCalls(model, layer_calls)
+    for layer in plan_layers(model):
+        checkpoint = layer._gradient_checkpointing_func
+        if isinstance(checkpoint, CallPolicy):
+            checkpoint.calls.remove()
+            checkpoint = checkpoint.__wrapped__
+        layer._gradient_checkpointing_func = CallPolicy(checkpoint, calls, frozenset(unchecked_calls), max_tokens)
