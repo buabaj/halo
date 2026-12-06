@@ -273,6 +273,24 @@ Two more kernel pairs followed, `halo/kernels/l2_clip.py` and `halo/kernels/sigm
 
 Both runs are 3 repeats a side on one H200, in different containers. The step-1 loss at 1k×1 moved from 1.27988 to 1.28458, inside a band that ends at 1.28710, so a further change that moves it up by 0.2% fails that check.
 
+The full run of that tree, all 12 points at 5 repeats a side on one H200 with 64 host cores, passes every check on every repeat. It gains 1.487 over the 9 shapes both sides fit, against the frozen tree's 1.421:
+
+| Point | Frozen tree | With the clip and gate kernels |
+|---|---|---|
+| 1k×1 | 1.158 | 1.156 |
+| 1k×16 | 1.497 | 1.588 |
+| 2k×1 | 1.145 | 1.150 |
+| 2k×8 | 1.544 | 1.645 |
+| 4k×1 | 1.460 | 1.511 |
+| 4k×5 | 1.546 | 1.649 |
+| 8k×1 | 1.525 | 1.625 |
+| 8k×2 | 1.528 | 1.627 |
+| 16k×1 | 1.470 | 1.553 |
+
+A row of 32,768 tokens trains at 3,265.3 tokens a second in 103.3 GiB. The manifest's `result` block is this run's, and its reproduce command ran from fresh clones of both commits: 250 s on the change with an empty cache, 197 s on the base, with the same batch digests.
+
+`confessions/`, the folder of the project this one replaced, is out of the tree, and `mini_profile/` sits under `competition/`.
+
 `gradient_checkpointing_plan: auto` now plans a looped model per layer call, where it refused Mini before. It reads what each of the 48 layer calls leaves allocated in the second step and runs the smallest without a checkpoint while the predicted peak stays one call under its limit, which `gradient_checkpointing_plan_peak_gib` caps. It stays off by default, and the kit's config does not name it, so it is in no scored number. With the ceiling at the base's peak, 2 launches a side on one H200:
 
 | Point | Fully checkpointed | Planned | Planned peak | Base peak |
@@ -306,13 +324,14 @@ The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000
 
 ## Spend
 
-About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
+About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, and the second full run to about $42. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
 
 ## Files
 
 - `full-933da664/`: the full run's `result.json`, its console and `report.txt`, the kit's table and result block.
 - `subset-933da664/`: the subset run's `result.json` and console.
 - `subset-0ef0503c/`: the same for the tree with the clip and gate kernels.
+- `full-6699c2f2/`: the full run of that tree, the source of the manifest's `result` block.
 - `w7-per-call-plan/` and `w10-l2-clip-output-gate/`: the planned and fully checkpointed launches at three shapes, before and after the clip and gate kernels, produced by `competition/mini_profile/plan_measure.sh`.
 - `profile-head-933da664/`: the frozen tree's profile.
 - `attention-tiles/`: the tile sweep on the H200 and four choices on a B200, produced by `competition/mini_profile/flex_tile_sweep.py`.

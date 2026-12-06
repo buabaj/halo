@@ -31,10 +31,10 @@ track: "opt-inkling"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: ""
+title: "Fused kernels for the small-operator chains of Inkling-2-Mini's SFT step"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
-description: ""
+description: "Inkling-2-Mini's SFT step spends much of its time in chains of small elementwise operators that cast to fp32 and back. They run 48 times a forward, because layers 6 to 17 loop three times. Nine changes fuse those chains, and each computes the same function as before. Liger's fused linear cross-entropy now scores the softcapped head (halo/model_loading/liger), and the unweighted RMS norm runs on torch's fused kernel. The softcapped SwiGLU runs in Halo's fused GLU kernel pair (halo/kernels/fused_glu.py), and Mini's message read stacks the previous pass once. Five new Triton kernel pairs under halo/kernels run the block attention residual, Mini's message gate, the static short convolution, the L2 clips and the attention output gate. halo/models/families/inkling2.py wires and warms them at load, and HALO_INKLING2_KERNELS=0 keeps all five on their eager forms. On the reference row the step is faster and the peak lower at every shape, and a 32,768-token row that runs out of memory on the base trains. One more change is off by default and in no measured number: gradient_checkpointing_plan: auto plans a looped model per layer call."
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -54,11 +54,11 @@ base_commit: "6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: ""       # ONE command that reproduces your result
-  config: ""        # path of the configuration it uses, if any
+  command: "python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 8192x1"       # ONE command that reproduces your result
+  config: "scripts/benchmarks/reference/configs/inkling2-mini-sft-lora-1gpu.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
-  hardware: ""      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: null     # how long the command takes on that hardware
+  hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
+  minutes: 4.2      # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -68,18 +68,56 @@ run:
 # and the same data. With a reference row, python scripts/benchmarks/reference/compare.py run measures both,
 # and compare.py report prints the block for this section (README, "Measuring an optimization").
 result:
-  metric: ""        # what you measured, for example "tokens per second per GPU" or "task success"
-  unit: ""
-  baseline: null    # headline number WITHOUT your change (base commit, or the base model)
-  value: null       # the same WITH it
-  repeats: null     # how many times you measured each side. At least 3.
-  seed: null
-  conditions: ""    # anything else that fixes the measurement: batch size, context length, sampling settings
-  # Every point you measured, slowdowns included, and every point your category requires. A submission that
-  # leaves one out isn't judged. For SFT step time the required points are sequence lengths 1k, 2k, 4k, 8k,
-  # 16k and 32k, each at batch size 1 and at the largest batch that fits. Long-context work also needs 64k
-  # and 128k.
-  points: []        # - {label: "seq 4k, batch 1", baseline: 41200, value: 48900}
+  metric: tokens per second per GPU, geometric mean over the reference row's points
+  unit: tokens/s/GPU
+  repeats: 5
+  seed: 42
+  baseline: 2411.3
+  value: 3585.1
+  conditions: 'reference row inkling2-mini-sft-lora-1gpu (scripts/benchmarks/reference/rows.yaml), 25 steps, one discarded
+    warm-up launch per side, 5 interleaved repeats per side, base 6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2, gain 1.4868 (+48.68%):
+    the geometric mean of the speedups of the 9 points both sides fit, a point within noise counted as 1.0 (none). Not measured:
+    seq 32k, batch 1 does not fit on the base; seq 32k, largest batch that fits (1) does not fit on the base. Checks passed
+    on every repeat: finite_loss, batch_digests, order, data, step1_loss, loss_band, loss_mean. Peak allocated GiB, base/head:
+    seq 1k, batch 1 53.6/51.0; seq 1k, largest batch that fits (16) 119.2/76.3; seq 2k, batch 1 58.0/52.6; seq 2k, largest
+    batch that fits (8) 119.2/76.3; seq 4k, batch 1 66.7/56.0; seq 4k, largest batch that fits (5) 136.6/83.0; seq 8k, batch
+    1 84.2/62.8; seq 8k, largest batch that fits (2) 119.2/76.3; seq 16k, batch 1 119.2/76.3; seq 16k, largest batch that
+    fits (1) 119.2/76.3; seq 32k, batch 1 -/103.3; seq 32k, largest batch that fits (1) -/103.3. Median seconds from launch
+    to the end of step 1, base/head: seq 1k, batch 1 57.9/56.1; seq 1k, largest batch that fits (16) 66.1/63.1; seq 2k, batch
+    1 60.7/57.7; seq 2k, largest batch that fits (8) 59.7/57.2; seq 4k, batch 1 54.9/54.5; seq 4k, largest batch that fits
+    (5) 67.1/64.4; seq 8k, batch 1 63.7/60.4; seq 8k, largest batch that fits (2) 66.8/62.4; seq 16k, batch 1 66.4/62.6; seq
+    16k, largest batch that fits (1) 66.4/62.6; seq 32k, batch 1 -/68.2; seq 32k, largest batch that fits (1) -/68.2.'
+  points:
+  - label: seq 1k, batch 1
+    baseline: 1064.6
+    value: 1230.4
+  - label: seq 1k, largest batch that fits (16)
+    baseline: 2703.4
+    value: 4291.7
+  - label: seq 2k, batch 1
+    baseline: 2118.8
+    value: 2436.3
+  - label: seq 2k, largest batch that fits (8)
+    baseline: 2869.9
+    value: 4721.8
+  - label: seq 4k, batch 1
+    baseline: 2682.8
+    value: 4053.1
+  - label: seq 4k, largest batch that fits (5)
+    baseline: 2902.4
+    value: 4785.4
+  - label: seq 8k, batch 1
+    baseline: 2743.9
+    value: 4459.3
+  - label: seq 8k, largest batch that fits (2)
+    baseline: 2818.2
+    value: 4585.3
+  - label: seq 16k, batch 1
+    baseline: 2614.8
+    value: 4060.6
+  - label: seq 16k, largest batch that fits (1)
+    baseline: 2614.8
+    value: 4060.6
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -92,9 +130,9 @@ optimization:
   category: "sft-step-time"
   # We recommend FineWeb to test on. Name the dataset and subset you measured on, and if it is not FineWeb,
   # explain why in `dataset_reason`.
-  dataset: ""
-  subset: ""
-  dataset_reason: ""
+  dataset: "HuggingFaceH4/ultrachat_200k"
+  subset: "train_sft"
+  dataset_reason: "The reference row trains on the chat rows of the recipe it derives from, which FineWeb's raw text cannot replace."
   post: ""          # Optional: address of your post on X (https://x.com/<you>/status/<number>) about your
                     # optimization, with a link to your writeup. Recommended for your final submission.
 
@@ -149,16 +187,21 @@ final_review: false
 #      https://huggingface.co/ address here. An archive under 10 MB can be committed instead: list its path,
 #      for example trajectories.tar.gz.
 trajectories: []
-builds_on: []       # anyone else's published work you reused. You only get credit for what you add on top.
+# Anyone else's published work you reused. You only get credit for what you add on top.
+builds_on:
+  - "Liger-Kernel (https://github.com/linkedin/Liger-Kernel): its fused linear cross-entropy scores Inkling 2's softcapped head"
+  - "PyTorch (https://github.com/pytorch/pytorch): torch.nn.functional.rms_norm runs the unweighted RMS norm"
+  - "Triton (https://github.com/triton-lang/triton): the five new kernel pairs are written in it"
+  - "Halo at base_commit (https://github.com/whitecircle/halo): the softcapped SwiGLU extends its fused GLU kernel pair, the per-call plan extends its gradient_checkpointing_plan, and the new kernels follow the conventions of its hyper-connection kernels"
 writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: []       # paths with logs, traces or profiles
+artifacts: ["competition/tight-loop/full-6699c2f2/result.json", "competition/tight-loop/full-6699c2f2/report.txt", "competition/tight-loop/full-6699c2f2/console.txt", "competition/tight-loop/report.md", "competition/tight-loop"]       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-fable-5-2"}]  # coding agents used: - {name: "Claude Code", model: "..."}
-notes: ""           # free form: anything else the judges should know
-limitations: ""     # free form: where it does not help, what it costs, what you did not test
+notes: "The result is the full run of commit 6699c2f250627d9fdc7155d98f007ab5ea4b49f2, and the commits after it change nothing under halo/ or tests/. run.command took 250 s on the change from an empty scratch root and HF cache, and 197 s on the base commit with the model cached. Both printed the same batch_digests_sha256. What follows is the lines each change added under halo/ as committed, with the gain it brought at 8,192 tokens, batch 1 on top of the changes before it. The gains come from development runs of 3 repeats unless marked. Fused loss: 31 lines, 1.006, inside the noise, and the peak falls from 84.2 to 72.4 GiB. Unweighted RMS norm: 37 lines, 1.089. Message read: 15 lines, 1.007, inside the noise. Softcapped SwiGLU: 49 lines, 1.122. Block attention residual: 323 lines, 1.124. Message gate: 269 lines, 1.053 from one launch. Short convolution: 233 lines, 1.035 from one launch. Off switch: 11 lines, no change. L2 clips and output gate: 359 lines, 1.066, the ratio of two full runs. The final diff adds 1562 lines and removes 121 in 17 files of halo/. The per-call checkpointing plan is 266 of them. It is off by default, the row's config does not name it, and with a ceiling at the base's peak it measured 1.034 at 8,192 tokens, batch 1 in 2 launches a side. The softcapped SwiGLU changes two paths listed in .github/sensitive-paths, with the participant's approval of a written account. Every measurement ran on Modal, and the full run on one H200 with 64 host cores."           # free form: anything else the judges should know
+limitations: "At batch 1 the step gains 15.6% at 1,024 tokens and 15.0% at 2,048, where the host binds it, against 51% to 65% at every other shape. The step-1 loss at 1,024 tokens, batch 1 is 1.2846 inside a band that ends at 1.2871, so that check has 0.2% of room. Nothing was measured on more than one GPU, on Inkling 2 Small, whose classes the same patches reach, or on an H100, a B300 or an RTX 6000 PRO. On one B200 the kernel tests pass and no rate was compared. The five new kernels add 931 lines that only Inkling 2 uses. The per-call plan runs on one rank over unpacked rows and refuses every other layout."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
