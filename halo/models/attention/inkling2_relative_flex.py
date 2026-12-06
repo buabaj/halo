@@ -15,6 +15,8 @@ from torch.nn.attention.flex_attention import AuxRequest, BlockMask, create_bloc
 from transformers.masking_utils import ALL_MASK_ATTENTION_FUNCTIONS, eager_mask, flash_attention_mask
 from transformers.modeling_utils import ALL_ATTENTION_FUNCTIONS
 
+from halo.hardware import is_hopper_gpu
+
 logger = logging.getLogger(__name__)
 
 INKLING2_RELATIVE_FLEX = "inkling2_relative_flex"
@@ -34,6 +36,16 @@ _ATTENTION_CLASSES = (
 # Backward tiles of the 16-bit head_dim-128 kernels: the defaults, with a score_mod reading a captured tensor, exceed
 # SM100's 227 KiB of shared memory per block. fp32 inputs keep the defaults, whose fp32 accumulation these tiles drop.
 _KERNEL_OPTIONS = {"BLOCK_M1": 32, "BLOCK_N1": 64, "BLOCK_M2": 64, "BLOCK_N2": 32}
+# SM90's: on an H200 these take 680 ms of an 8,192-token step's attention calls on Inkling-2-Mini against 887 ms for the
+# tiles above, whose backward a B200 runs 28% faster than this one.
+_SM90_KERNEL_OPTIONS = {
+    "BLOCK_M": 128,
+    "BLOCK_N": 32,
+    "BLOCK_M1": 32,
+    "BLOCK_N1": 128,
+    "BLOCK_M2": 128,
+    "BLOCK_N2": 32,
+}
 
 # FlexAttention's block-sparsity tile.
 _TILE = 128
@@ -57,6 +69,13 @@ class _WarmupCall(NamedTuple):
     head_dim: int
     extent: int
     scaling: float
+
+
+def _kernel_options(dtype: torch.dtype) -> dict | None:
+    """The compiled kernel's tiles for inputs of ``dtype``, None for FlexAttention's defaults."""
+    if dtype == torch.float32:
+        return None
+    return _SM90_KERNEL_OPTIONS if is_hopper_gpu() else _KERNEL_OPTIONS
 
 
 def _first_keys(position_ids: torch.Tensor, window: int | None, batch: int, length: int) -> torch.Tensor:
@@ -222,7 +241,7 @@ def inkling2_relative_flex_attention(
                 scale=scaling,
                 enable_gqa=key.shape[1] != query.shape[1],
                 return_aux=AuxRequest(lse=True),
-                kernel_options=None if query.dtype == torch.float32 else _KERNEL_OPTIONS,
+                kernel_options=_kernel_options(query.dtype),
             )
             outputs.append(out)
             normalizers.append(aux.lse)

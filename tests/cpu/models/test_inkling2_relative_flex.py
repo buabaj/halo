@@ -1,6 +1,7 @@
 """``inkling2_relative_flex`` off CUDA: its block mask against the dense mask it stands for, its logits against the
 eager path on padded and packed rows, KV-cache decoding, the warm-up's coverage of the first training and scoring
-rows, the family's short convolutions on packed rows, and the resolver's choice of the kernel."""
+rows, the family's short convolutions on packed rows, the kernel's tiles per architecture, and the resolver's choice
+of the kernel."""
 
 from __future__ import annotations
 
@@ -155,6 +156,24 @@ def test_the_block_mask_is_the_dense_mask_of_the_documents_window_and_padding(ca
         assert torch.equal(block_mask.kv_num_blocks[0], expected.kv_num_blocks[row])
         assert torch.equal(block_mask.full_kv_num_blocks[0], expected.full_kv_num_blocks[row])
     assert expected.full_kv_num_blocks.sum() > 0, "premise: the case has full blocks"
+
+
+@pytest.mark.parametrize(
+    ("dtype", "hopper", "expected"),
+    [
+        (torch.float32, True, None),
+        (torch.float32, False, None),
+        (torch.bfloat16, True, kernel._SM90_KERNEL_OPTIONS),
+        (torch.float16, True, kernel._SM90_KERNEL_OPTIONS),
+        (torch.bfloat16, False, kernel._KERNEL_OPTIONS),
+    ],
+)
+def test_the_kernel_takes_its_tiles_from_the_dtype_and_the_architecture(monkeypatch, dtype, hopper, expected):
+    monkeypatch.setattr(kernel, "is_hopper_gpu", lambda: hopper)
+    assert kernel._kernel_options(dtype) is expected
+    # SM90's set changes both backward passes and the forward; off SM90 the forward keeps FlexAttention's default.
+    assert kernel._SM90_KERNEL_OPTIONS.keys() - kernel._KERNEL_OPTIONS.keys() == {"BLOCK_M", "BLOCK_N"}
+    assert all(kernel._SM90_KERNEL_OPTIONS[tile] >= size for tile, size in kernel._KERNEL_OPTIONS.items())
 
 
 def test_a_row_shorter_than_two_tiles_pads_with_tokens_that_reach_themselves_alone():

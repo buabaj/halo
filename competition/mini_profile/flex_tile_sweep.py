@@ -50,7 +50,7 @@ def _time_choice(options: dict, lengths: list[int]) -> dict:
 
     import halo.models.attention.inkling2_relative_flex as flex  # noqa: PLC0415
 
-    flex._KERNEL_OPTIONS = options
+    flex._KERNEL_OPTIONS = flex._SM90_KERNEL_OPTIONS = options
     device = torch.device("cuda")
     scaling = HEAD_DIM**-0.5
 
