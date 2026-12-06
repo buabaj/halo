@@ -1,0 +1,63 @@
+[Rank 0]   PASS: matches_fp64_bfloat16_bfloat16
+[Rank 0]   PASS: matches_fp64_bfloat16_float32
+[Rank 0]   PASS: matches_fp64_float32_float32
+[Rank 0]   PASS: frozen_inputs
+[Rank 0]   PASS: queries_gradient_chunks
+[Rank 0]   PASS: repeat_bitwise
+[Rank 0]   PASS: patch_dispatch
+[Rank 0]   PASS: negative_controls
+[Rank 0]   PASS: no_compile_after_warm_up
+[Rank 0]   matches_fp64_bfloat16_bfloat16: PASS
+[Rank 0]   matches_fp64_bfloat16_float32: PASS
+[Rank 0]   matches_fp64_float32_float32: PASS
+[Rank 0]   frozen_inputs: PASS
+[Rank 0]   queries_gradient_chunks: PASS
+[Rank 0]   repeat_bitwise: PASS
+[Rank 0]   patch_dispatch: PASS
+[Rank 0]   negative_controls: PASS
+[Rank 0]   no_compile_after_warm_up: PASS
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"matches_fp64_bfloat16_bfloat16": true, "matches_fp64_bfloat16_float32": true, "matches_fp64_float32_float32": true, "frozen_inputs": true, "queries_gradient_chunks": true, "repeat_bitwise": true, "patch_dispatch": true, "negative_controls": true, "no_compile_after_warm_up": true}, "metrics": {}}
+[Rank 0]   PASS: functions_match_fp64_float32_bfloat16_bfloat16
+[Rank 0]   PASS: gate_matches_fp64_float32_bfloat16_bfloat16
+[Rank 0]   PASS: functions_match_fp64_bfloat16_bfloat16_bfloat16
+[Rank 0]   PASS: gate_matches_fp64_bfloat16_bfloat16_bfloat16
+[Rank 0]   PASS: functions_match_fp64_float32_float32_float32
+[Rank 0]   PASS: gate_matches_fp64_float32_float32_float32
+[Rank 0]   PASS: functions_match_fp64_float32_bfloat16_float32
+[Rank 0]   PASS: gate_matches_fp64_float32_bfloat16_float32
+[Rank 0]   PASS: repeat_bitwise
+[Rank 0]   PASS: negative_controls
+[Rank 0]   PASS: no_compile_after_warm_up
+[Rank 0]   PASS: checkpointed_step
+[Rank 0]   PASS: switch_off_step
+[Rank 0]   functions_match_fp64_float32_bfloat16_bfloat16: PASS
+[Rank 0]   gate_matches_fp64_float32_bfloat16_bfloat16: PASS
+[Rank 0]   functions_match_fp64_bfloat16_bfloat16_bfloat16: PASS
+[Rank 0]   gate_matches_fp64_bfloat16_bfloat16_bfloat16: PASS
+[Rank 0]   functions_match_fp64_float32_float32_float32: PASS
+[Rank 0]   gate_matches_fp64_float32_float32_float32: PASS
+[Rank 0]   functions_match_fp64_float32_bfloat16_float32: PASS
+[Rank 0]   gate_matches_fp64_float32_bfloat16_float32: PASS
+[Rank 0]   repeat_bitwise: PASS
+[Rank 0]   negative_controls: PASS
+[Rank 0]   no_compile_after_warm_up: PASS
+[Rank 0]   checkpointed_step: PASS
+[Rank 0]   switch_off_step: PASS
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"functions_match_fp64_float32_bfloat16_bfloat16": true, "gate_matches_fp64_float32_bfloat16_bfloat16": true, "functions_match_fp64_bfloat16_bfloat16_bfloat16": true, "gate_matches_fp64_bfloat16_bfloat16_bfloat16": true, "functions_match_fp64_float32_float32_float32": true, "gate_matches_fp64_float32_float32_float32": true, "functions_match_fp64_float32_bfloat16_float32": true, "gate_matches_fp64_float32_bfloat16_float32": true, "repeat_bitwise": true, "negative_controls": true, "no_compile_after_warm_up": true, "checkpointed_step": true, "switch_off_step": true}, "metrics": {}}
+[Rank 0]   PASS: matches_fp64_bfloat16
+[Rank 0]   PASS: matches_fp64_float32
+[Rank 0]   PASS: repeat_bitwise
+[Rank 0]   PASS: patch_dispatch
+[Rank 0]   PASS: negative_controls
+[Rank 0]   PASS: no_compile_after_warm_up
+[Rank 0]   matches_fp64_bfloat16: PASS
+[Rank 0]   matches_fp64_float32: PASS
+[Rank 0]   repeat_bitwise: PASS
+[Rank 0]   patch_dispatch: PASS
+[Rank 0]   negative_controls: PASS
+[Rank 0]   no_compile_after_warm_up: PASS
+RESULT: PASS
+__HALO_TEST_RESULT__ {"status": "pass", "checks": {"matches_fp64_bfloat16": true, "matches_fp64_float32": true, "repeat_bitwise": true, "patch_dispatch": true, "negative_controls": true, "no_compile_after_warm_up": true}, "metrics": {}}
+REFERENCE_RESULT {"row":"inkling2-mini-sft-lora-1gpu","point":"8192x1","unit":"tokens/s/GPU","rate":5777.169970852269,"seconds":104.6,"peak_mem_allocated_gib":62.88604402542114,"peak_mem_reserved_gib":63.1171875,"time_to_first_step_s":65.13624000549316,"batch_digests_sha256":"f2374ceba7b74b8ee2796155974d79ffce166cad15694f3476d1638032d725a0","step1_loss":1.080864667892456,"last_step":25,"last_loss":0.9254666566848755,"world_size":1,"gpu_name":"NVIDIA B200","data_sha256":{"8192":"c944a161205eac5636459ddc0fd0836842a9ae3e833f654f21e6e13164956f18"},"kit":{"scripts/benchmarks/reference/canonical.py":"334a061279052b0dcccd49f5812c45c4071773c7648d0c2396c847d108c415ec","scripts/benchmarks/reference/compare.py":"5027b409b069a992984933ce7a6ea21fd4343eafbd4ad1b89f62de4a831c3d55","scripts/benchmarks/reference/configs/gemma4-26b-a4b-dpo-lora-ep8.yaml":"ae516465079fa62e1abc12b6e299258bbd7ea8e400dc15e2680281ad45312931","scripts/benchmarks/reference/configs/gemma4-26b-a4b-embedding-ep8.yaml":"65c4df482479061d152ee007bbad09d704d8545996265bfae38c779d5587ccf8","scripts/benchmarks/reference/configs/gemma4-26b-a4b-offline-grpo-ep8.yaml":"0b66e6b04be315c62c2e760438e24e3cb990701c46c654c03edb15db8f59fa6c","scripts/benchmarks/reference/configs/gemma4-26b-a4b-reward-ep8.yaml":"504d633aa319e6b81ff118b4c812b4f6ba7eac43cf68874dc6601324d9d5e638","scripts/benchmarks/reference/configs/gemma4-26b-a4b-self-distill-ep8.yaml":"1b6aa6b0f652387f92d16cda4b9dd0e8b29b114e010860bbeaec4e19178fd7b4","scripts/benchmarks/reference/configs/gemma4-26b-a4b-sft-ep2.yaml":"50909f3b0f11be103530031aefac5a4c2866575f7840cfaae30b6beabddd0c19","scripts/benchmarks/reference/configs/gemma4-26b-a4b-sft-ep8.yaml":"d47bf172e42776cc062e0d826146681fdab93bb4a8fe46b9500f6e093d985b9c","scripts/benchmarks/reference/configs/gemma4-26b-a4b-smpo-ep8.yaml":"a3e90f68d8fdd89636cbfe4d5ace9a1ebed477a9be715ba134bef221534aa75f","scripts/benchmarks/reference/configs/gpt-oss-20b-classification-ep8.yaml":"7af5db0f4ba9267b02863f52ed3f9792d26c2c77fb
