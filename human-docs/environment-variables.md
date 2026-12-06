@@ -90,7 +90,8 @@ the default.
     to tiled SDPA.
   - `HALO_GATED_RESIDUAL_KERNELS=0`: the gated residuals of Qwen3.8-Flash-Next.
   - `HALO_INKLING2_KERNELS=0`: the block attention residual, the short
-    convolution and the message gate of Inkling 2.
+    convolution, the L2 clips, the attention output gate and the message gate
+    of Inkling 2.
   - `HALO_FLEX_SLIDING=0` on every rank: FlexAttention on SDPA runs of
     sliding-window models such as Gemma 4 and Step-3.7. A `full_determinism`
     run of such a model on more than one GPU needs it too.

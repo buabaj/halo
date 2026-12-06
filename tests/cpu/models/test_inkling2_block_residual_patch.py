@@ -22,8 +22,10 @@ from halo.models.families.inkling2 import (
     attention_residual_layouts,
     short_convolution_layouts,
     warm_attention_residuals,
+    warm_l2_clips,
     warm_message_gates,
     warm_short_convolutions,
+    warm_sigmoid_gates,
 )
 
 CUDA = torch.device("cuda", 0)
@@ -63,7 +65,13 @@ def test_apply_installs_the_residual_patch_and_registers_the_warm_ups_once(monke
     apply_inkling2_patches()
     apply_inkling2_patches()
     assert Inkling2BlockAttentionResidual.forward is _block_attention_residual_forward
-    assert kernel_warmups._warmups == [warm_attention_residuals, warm_message_gates, warm_short_convolutions]
+    assert kernel_warmups._warmups == [
+        warm_attention_residuals,
+        warm_message_gates,
+        warm_short_convolutions,
+        warm_l2_clips,
+        warm_sigmoid_gates,
+    ]
 
 
 def test_the_switch_keeps_a_cuda_call_eager_and_registers_no_warm_up(monkeypatch):

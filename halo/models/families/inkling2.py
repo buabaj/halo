@@ -1,7 +1,7 @@
 """Inkling 2's patched forwards, on its classes and on Inkling-2-Mini's copies of them: the router and Mini's message
 gates at the run dtype, the compact relative logits ``inkling2_relative_flex`` reads, short convolutions whose taps
-stop at the start of each packed document, the block attention residual, the short convolution and Mini's message
-gates on their kernels, and the message read as plain matmuls."""
+stop at the start of each packed document, the block attention residual, the short convolution, the L2 clips, the
+attention's output gate and Mini's message gates on their kernels, and the message read as plain matmuls."""
 
 from __future__ import annotations
 
@@ -16,8 +16,10 @@ import transformers.models.inkling2_loop.modeling_inkling2_loop as inkling2_loop
 
 from halo.env import env_flag
 from halo.kernels.attention_residual import attention_residual, warm_attention_residual_kernels
+from halo.kernels.l2_clip import l2_clip, warm_l2_clip_kernels
 from halo.kernels.message_gate import message_gate_inputs, mix_message, warm_message_gate_kernels
 from halo.kernels.short_convolution import short_convolution, warm_short_convolution_kernels
+from halo.kernels.sigmoid_gate import sigmoid_gate, warm_sigmoid_gate_kernels
 from halo.models.attention.inkling2_relative_flex import INKLING2_RELATIVE_FLEX
 from halo.models.gradient_checkpointing import patch_layer_forward
 from halo.models.introspection.module_tree import embedding_module
@@ -28,8 +30,8 @@ from halo.models.upstream.upstream_guard import takes_legacy_cache_names, verify
 
 # ``Inkling2TopKRouter``'s renormalization floor.
 _TOPK_WEIGHT_NORM_EPS = 1e-20
-# ``HALO_INKLING2_KERNELS=0`` keeps the block attention residual, the short convolution and Mini's message gate on
-# their eager forms on CUDA too, for a GPU where one of their kernels fails to build.
+# ``HALO_INKLING2_KERNELS=0`` keeps the block attention residual, the short convolution, the L2 clips, the output gate
+# and Mini's message gate on their eager forms on CUDA too, for a GPU where one of their kernels fails to build.
 _KERNELS_ENABLED = env_flag("HALO_INKLING2_KERNELS", True)
 # Kept for the parity tests: this module is the only one that replaces them.
 UPSTREAM_GET_RELATIVE_DISTANCE = inkling2_modeling.get_relative_distance
@@ -87,20 +89,24 @@ def _state_dtype(model: nn.Module) -> torch.dtype | None:
     return None if embedding is None else embedding.weight.dtype
 
 
+def _both_families(*names: str) -> tuple[type, ...]:
+    """Inkling 2's and Inkling-2-Mini's copies of the named classes."""
+    modules = ((inkling2_modeling, "Inkling2"), (inkling2_loop_modeling, "Inkling2Loop"))
+    return tuple(getattr(modeling, f"{prefix}{name}") for modeling, prefix in modules for name in names)
+
+
+def _warm_cuda_layouts(layouts: set[tuple], warm_kernels) -> None:
+    """``warm_kernels`` on each layout of a CUDA device, the device first in a layout."""
+    for device, *layout in sorted(layouts, key=str):
+        if device.type == "cuda":
+            warm_kernels(device, *layout)
+
+
 def attention_residual_layouts(model: nn.Module) -> set[tuple]:
     """``(device, state dtype, query dtype, most finished blocks, queries, hidden size, norm eps)`` of each block
     attention residual of ``model``."""
-    residuals = [
-        module
-        for module in model.modules()
-        if isinstance(
-            module,
-            (
-                inkling2_modeling.Inkling2BlockAttentionResidual,
-                inkling2_loop_modeling.Inkling2LoopBlockAttentionResidual,
-            ),
-        )
-    ]
+    classes = _both_families("BlockAttentionResidual")
+    residuals = [module for module in model.modules() if isinstance(module, classes)]
     # Read only for a model holding a residual: another family's model may name no input embedding.
     state_dtype = _state_dtype(model) if residuals else None
     if state_dtype is None:
@@ -122,9 +128,7 @@ def attention_residual_layouts(model: nn.Module) -> set[tuple]:
 def warm_attention_residuals(model: nn.Module) -> None:
     """Compile the kernels each CUDA block attention residual of ``model`` runs, so no step compiles one. Rank-local,
     no collective."""
-    for device, *layout in sorted(attention_residual_layouts(model), key=str):
-        if device.type == "cuda":
-            warm_attention_residual_kernels(device, *layout)
+    _warm_cuda_layouts(attention_residual_layouts(model), warm_attention_residual_kernels)
 
 
 def _gate_projection(linear: nn.Module, inputs: torch.Tensor) -> torch.Tensor:
@@ -174,13 +178,8 @@ def message_gate_layouts(model: nn.Module) -> set[tuple]:
 
 def short_convolution_layouts(model: nn.Module) -> set[tuple]:
     """``(device, state dtype, weight dtype, channels, taps)`` of each static short convolution of ``model``."""
-    convolutions = [
-        module
-        for module in model.modules()
-        if isinstance(
-            module, (inkling2_modeling.Inkling2ShortConvolution, inkling2_loop_modeling.Inkling2LoopShortConvolution)
-        )
-    ]
+    classes = _both_families("ShortConvolution")
+    convolutions = [module for module in model.modules() if isinstance(module, classes)]
     state_dtype = _state_dtype(model) if convolutions else None
     if state_dtype is None:
         return set()
@@ -199,17 +198,80 @@ def short_convolution_layouts(model: nn.Module) -> set[tuple]:
 def warm_short_convolutions(model: nn.Module) -> None:
     """Compile the kernels each CUDA short convolution of ``model`` runs, so no step compiles one. Rank-local, no
     collective."""
-    for device, *layout in sorted(short_convolution_layouts(model), key=str):
-        if device.type == "cuda":
-            warm_short_convolution_kernels(device, *layout)
+    _warm_cuda_layouts(short_convolution_layouts(model), warm_short_convolution_kernels)
+
+
+def _l2_clip_forward(upstream, scaled: bool, log_scaled: bool):
+    """An L2 clip as one kernel per direction on CUDA (:func:`l2_clip`), under the learned scale and ahead of the log
+    scale of the classes that hold them; off CUDA and under autocast, upstream's eager form."""
+
+    @functools.wraps(upstream)
+    def forward(self, hidden_states, *position_ids):
+        if not _uses_kernels(hidden_states):
+            return upstream(self, hidden_states, *position_ids)
+        threshold = self.l2_clip.threshold if log_scaled else self.threshold
+        clipped = l2_clip(hidden_states, self.scale if scaled else None, threshold)
+        return self.log_scale(clipped, *position_ids) if log_scaled else clipped
+
+    return forward
+
+
+def _gated_output_projection_forward(upstream):
+    """The attention output times the sigmoid of its gate as one kernel per direction on CUDA
+    (:func:`sigmoid_gate`), between the module's two projections; off CUDA and under autocast, upstream's eager
+    form."""
+
+    @functools.wraps(upstream)
+    def forward(self, attn_output, hidden_states):
+        if not _uses_kernels(attn_output):
+            return upstream(self, attn_output, hidden_states)
+        return self.linear(sigmoid_gate(attn_output, self.gate_proj(hidden_states)))
+
+    return forward
+
+
+def l2_clip_layouts(model: nn.Module) -> set[tuple]:
+    """``(device, state dtype, scale dtype, heads, width)`` of each L2 clip of ``model``, the scale dtype None for a
+    key projection's, which has no scale."""
+    scaled_classes = _both_families("ScaledL2Clip", "LogScaledL2Clip")
+    projections, clips = _both_families("KeyValueProjection"), _both_families("L2Clip")
+    scaled = [module for module in model.modules() if isinstance(module, scaled_classes)]
+    keys = [module for module in model.modules() if isinstance(module, projections) and isinstance(module.norm, clips)]
+    state_dtype = _state_dtype(model) if scaled or keys else None
+    if state_dtype is None:
+        return set()
+    layouts = {(module.scale.device, state_dtype, module.scale.dtype, *module.scale.shape) for module in scaled}
+    for module in keys:
+        weight = module.linear.weight
+        layouts.add((weight.device, state_dtype, None, weight.shape[0] // module.head_dim, module.head_dim))
+    return layouts
+
+
+def sigmoid_gate_layouts(model: nn.Module) -> set[tuple]:
+    """``(device, state dtype, gate dtype)`` of each gated output projection of ``model``."""
+    classes = _both_families("GatedOutputProjection")
+    gates = [module.gate_proj.weight for module in model.modules() if isinstance(module, classes)]
+    state_dtype = _state_dtype(model) if gates else None
+    if state_dtype is None:
+        return set()
+    return {(weight.device, state_dtype, weight.dtype) for weight in gates}
+
+
+def warm_l2_clips(model: nn.Module) -> None:
+    """Compile the kernels each CUDA L2 clip of ``model`` runs, so no step compiles one. Rank-local, no collective."""
+    _warm_cuda_layouts(l2_clip_layouts(model), warm_l2_clip_kernels)
+
+
+def warm_sigmoid_gates(model: nn.Module) -> None:
+    """Compile the kernels each CUDA gated output projection of ``model`` runs, so no step compiles one. Rank-local,
+    no collective."""
+    _warm_cuda_layouts(sigmoid_gate_layouts(model), warm_sigmoid_gate_kernels)
 
 
 def warm_message_gates(model: nn.Module) -> None:
     """Compile the kernels each CUDA message gate of ``model`` runs, so no step compiles one. Rank-local, no
     collective."""
-    for device, *layout in sorted(message_gate_layouts(model), key=str):
-        if device.type == "cuda":
-            warm_message_gate_kernels(device, *layout)
+    _warm_cuda_layouts(message_gate_layouts(model), warm_message_gate_kernels)
 
 
 def _previous_pass_states(self, block_states, partial_block_states, loop_layer_idx) -> torch.Tensor:
@@ -442,7 +504,9 @@ def _patch_module(modeling, prefix: str, decoder_layers: tuple[str, ...]) -> Non
         "relative_position_bias": cls("RelativePositionBias").forward,
         "short_convolution": cls("ShortConvolution").forward,
         "dynamic_short_convolution": cls("DynamicShortConvolution").forward,
+        "gated_output_projection": cls("GatedOutputProjection").forward,
     }
+    clips = (("L2Clip", False, False), ("ScaledL2Clip", True, False), ("LogScaledL2Clip", True, True))
     verify_upstream_parameters(router.forward, ("self", "hidden_states"), "_router_forward")
     verify_upstream_parameters(
         upstream["relative_distance"], ("inputs_embeds", "cache", "is_sliding"), "_relative_distance_forward"
@@ -461,6 +525,14 @@ def _patch_module(modeling, prefix: str, decoder_layers: tuple[str, ...]) -> Non
         ("self", "block_states", "partial_block_states"),
         "_block_attention_residual_forward",
     )
+    verify_upstream_parameters(
+        upstream["gated_output_projection"],
+        ("self", "attn_output", "hidden_states"),
+        "_gated_output_projection_forward",
+    )
+    for name, scaled, _ in clips:
+        parameters = ("self", "hidden_states", "position_ids") if scaled else ("self", "hidden_states")
+        verify_upstream_parameters(cls(name).forward, parameters, "_l2_clip_forward")
     patch_layer_forward(router, _router_forward)
     modeling.get_relative_distance = _relative_distance_forward(upstream["relative_distance"])
     patch_layer_forward(cls("BlockAttentionResidual"), _block_attention_residual_forward)
@@ -471,6 +543,11 @@ def _patch_module(modeling, prefix: str, decoder_layers: tuple[str, ...]) -> Non
     patch_layer_forward(
         cls("DynamicShortConvolution"), _dynamic_short_convolution_forward(upstream["dynamic_short_convolution"])
     )
+    patch_layer_forward(
+        cls("GatedOutputProjection"), _gated_output_projection_forward(upstream["gated_output_projection"])
+    )
+    for name, scaled, log_scaled in clips:
+        patch_layer_forward(cls(name), _l2_clip_forward(cls(name).forward, scaled, log_scaled))
     for name in decoder_layers:
         layer = cls(name)
         patch_layer_forward(layer, _decoder_layer_forward(layer.forward))
@@ -500,6 +577,8 @@ def apply_inkling2_patches() -> None:
         register_kernel_warmup(warm_attention_residuals)
         register_kernel_warmup(warm_message_gates)
         register_kernel_warmup(warm_short_convolutions)
+        register_kernel_warmup(warm_l2_clips)
+        register_kernel_warmup(warm_sigmoid_gates)
     # A later pass hands each looped layer its messages as an fp32 positional input, which one process keeps fp32. The
     # FSDP2 wrap's forward-input cast would round them to the run dtype at every looped layer, so it is left off.
     for name in ("SlidingLoopDecoderLayer", "FullLoopDecoderLayer"):
