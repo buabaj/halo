@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One reference-kit job in a fresh Modal container: the kit's root sits on the container's own disk, which takes its
 # many small files quickly, and the row's data and the results travel through the Volume.
-#   bash mini_profile/kit_job.sh <name> <kit arguments...>
+#   bash competition/mini_profile/kit_job.sh <name> <kit arguments...>
 # runs `compare.py <kit arguments...> --root <local root>` and keeps results under /mnt/halo/kit-results/<name>.
 set -euo pipefail
 

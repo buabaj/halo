@@ -2,7 +2,7 @@
 eager module against fused candidates, each timed forward and backward for the host time it takes to issue a call, the
 time a call takes end to end, the kernels it launches and how far its values sit from fp64. The Triton and compiled
 candidates defined here are prototypes that decided whether a chain was worth fusing in Halo. Run in the Halo image on one GPU:
-``python -m mini_profile.microbench --tokens 1024 16384``."""
+``python competition/mini_profile/microbench.py --tokens 1024 16384``."""
 
 import argparse
 import json

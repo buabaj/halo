@@ -2,7 +2,7 @@
 per tile choice, each timing the forward without a graph, the forward with one and the backward of a sliding and a full
 call at every length. Changes nothing in the tree: a choice replaces the module's options in its own process.
 
-    python mini_profile/flex_tile_sweep.py <name> [--lengths 1024,8192,16384]
+    python competition/mini_profile/flex_tile_sweep.py <name> [--lengths 1024,8192,16384]
 
 writes ``/mnt/halo/tile-sweep/<name>.json`` and prints, per length, each choice's cost of one step's 48 calls."""
 

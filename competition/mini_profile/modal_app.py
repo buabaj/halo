@@ -1,7 +1,7 @@
 """Modal jobs that measure Inkling-2-Mini's LoRA SFT step on unmodified Halo: the reference row's baseline, torch
 profiler traces with memory snapshots, a py-spy capture and a fit test per sweep length. The checkout is mounted
 read-only beside the image's Halo, and every config a job changes is a scratch copy outside the kit. Launch from the
-repository root: ``modal run -m mini_profile.modal_app::<entrypoint>``."""
+``competition/`` folder: ``modal run -m mini_profile.modal_app::<entrypoint>``."""
 
 import json
 import os
@@ -95,9 +95,9 @@ image = (
         }
     )
     .add_local_dir(
-        Path(__file__).resolve().parents[1],
+        Path(__file__).resolve().parents[2],
         str(CHECKOUT),
-        ignore=[".git", "**/__pycache__", "confessions/results", "**/*.log"],
+        ignore=[".git", "**/__pycache__", "**/*.log"],
     )
 )
 volume = modal.Volume.from_name("confessions", create_if_missing=True, version=2)

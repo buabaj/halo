@@ -13,7 +13,7 @@ Numbers marked (est.) are my estimates. Everything else was measured on 2026-12-
 | Host | 8 CPUs reserved of 24 visible; the CPU model was not readable in the container |
 | Image | `public.ecr.aws/whitecircle/halo:hopper-1.3.0` (torch 2.11.0+cu130, transformers 5.24.1) |
 | Halo | every file under `halo/` at `base_commit` 37fee13f is byte-identical to the image's, checked in the container |
-| Tooling commit | 30a09a33, with the analysers in `mini_profile/` |
+| Tooling commit | 30a09a33, with the analysers now in `competition/mini_profile/` |
 
 The baseline is the kit's own `compare.py measure`. The profiled launches use a scratch copy of the row's config with the profiler flags appended. No Halo source, kit file, row config or data was changed.
 

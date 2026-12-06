@@ -1,6 +1,6 @@
 """Times Inkling 2's block attention residual at Inkling-2-Mini's shapes, forward and backward: the eager form on the
 stacked fp32 states against Halo's kernels, over the counts of finished blocks a Mini forward builds and over candidate
-tiles for the kernels. Run in the Halo image on one GPU: ``python -m mini_profile.residual_bench --tokens 1024 8192``."""
+tiles for the kernels. Run in the Halo image on one GPU: ``python competition/mini_profile/residual_bench.py --tokens 1024 8192``."""
 
 import argparse
 import json

@@ -191,7 +191,7 @@ One forward and backward at one row's shapes, on the H200, 30 timed calls after 
 | Unweighted RMS norm, fp32 | 16,384 | 971 µs | 243 µs | 16 and 2 |
 | Unweighted RMS norm, bf16 | 16,384 | 1,299 µs | 111 µs | 20 and 2 |
 
-The block residual at Mini's width, one query, bf16 blocks and an fp32 partial state, from `mini_profile/residual_bench.py`:
+The block residual at Mini's width, one query, bf16 blocks and an fp32 partial state, from `competition/mini_profile/residual_bench.py`:
 
 | Tokens | Finished blocks | Eager, time and peak above the inputs | Kernels |
 |---|---|---|---|
@@ -313,15 +313,15 @@ About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU
 - `full-933da664/`: the full run's `result.json`, its console and `report.txt`, the kit's table and result block.
 - `subset-933da664/`: the subset run's `result.json` and console.
 - `subset-0ef0503c/`: the same for the tree with the clip and gate kernels.
-- `w7-per-call-plan/` and `w10-l2-clip-output-gate/`: the planned and fully checkpointed launches at three shapes, before and after the clip and gate kernels, produced by `mini_profile/plan_measure.sh`.
+- `w7-per-call-plan/` and `w10-l2-clip-output-gate/`: the planned and fully checkpointed launches at three shapes, before and after the clip and gate kernels, produced by `competition/mini_profile/plan_measure.sh`.
 - `profile-head-933da664/`: the frozen tree's profile.
-- `attention-tiles/`: the tile sweep on the H200 and four choices on a B200, produced by `mini_profile/flex_tile_sweep.py`.
+- `attention-tiles/`: the tile sweep on the H200 and four choices on a B200, produced by `competition/mini_profile/flex_tile_sweep.py`.
 - `blackwell-b200-34c214f7.txt`: the Blackwell run.
 - `cpu-suite-905de42f/summary.json`: the CPU suite's totals on both sides, the tests only one side has and the 51 that fail on both.
 - `w1-fused-loss/`, `w3-unweighted-norm/`, `w4b-message-read/`, `w2-softcapped-swiglu/`: the kit's `result.json` of each run, and per-step recordings of the first two.
 - `w8-block-residual/`: the kit's `result.json` with the block residual, the tile sweep and the two later runs of the residual bench.
 - `w9-message-gate-short-convolution/`: the kit's `result.json` with all seven changes, and the last line of each gate-only launch.
-- `profile-head-1786d904/`: the analysis of the two profiled launches and their launch records, produced by `mini_profile/modal_app.py` and `mini_profile/trace_analysis.py`.
+- `profile-head-1786d904/`: the analysis of the two profiled launches and their launch records, produced by `competition/mini_profile/modal_app.py` and `competition/mini_profile/trace_analysis.py`.
 - `fit-32k-16k-head-c409ad68.json`, `fit-32k-head-1786d904.json` and `fit-32k-head-d51fd112.json`: the fit launches before W2, after it and with the block residual.
-- `microbench-swiglu-norm-h200.json` and `microbench-swiglu-norm-h200-with-halo-kernel.json`: the microbenchmark's two runs, produced by `mini_profile/microbench.py`.
-- `wall-sampler/`: the two wall-time samples, produced by `mini_profile/wall_sampler.py`. The base's caught kernels still compiling and describes no steady step.
+- `microbench-swiglu-norm-h200.json` and `microbench-swiglu-norm-h200-with-halo-kernel.json`: the microbenchmark's two runs, produced by `competition/mini_profile/microbench.py`.
+- `wall-sampler/`: the two wall-time samples, produced by `competition/mini_profile/wall_sampler.py`. The base's caught kernels still compiling and describes no steady step.

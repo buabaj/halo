@@ -2,7 +2,7 @@
 kit's ``measure`` with a setting its config does not carry, such as ``--gradient_checkpointing_plan=auto``. No kit file
 is edited.
 
-    python mini_profile/plan_measure.py <row> <seq>x<batch> --root <root> --out <dir> [--override=<--key=value> ...]
+    python competition/mini_profile/plan_measure.py <row> <seq>x<batch> --root <root> --out <dir> [--override=<--key=value> ...]
 
 prints one ``PLAN_MEASURE`` line: the rate, the peaks, every step's loss and seconds, and the plan's log line."""
 
@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 # In place of this folder, whose ``tests`` package would hide the repository's.
 sys.path[0] = str(REPO_ROOT)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One shard of the CPU tier on the checkout and then on a base commit, in the same container, so the two lists of
 # failures differ only by the change. Every `shards`-th test file of the checkout belongs to shard `shard`.
-#   bash mini_profile/cpu_suite.sh <name> <base commit> <shard> <shards> ["head base"|head|base] [file list]
+#   bash competition/mini_profile/cpu_suite.sh <name> <base commit> <shard> <shards> ["head base"|head|base] [file list]
 # keeps each side's junit record and console under /mnt/halo/cpu-suite/<name>. Naming one side runs it alone with the
 # whole time limit, for a shard whose two sides do not fit one container's. A file list, one test file a line, replaces
 # the checkout's test files.

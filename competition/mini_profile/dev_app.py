@@ -1,6 +1,6 @@
 """Modal jobs that run one shell command in the Halo image from the mounted checkout, git history included: the CPU
 tests and linters without a GPU, kernel tests on one L4, GPU tests, microbenchmarks or reference-kit commands on one
-H200, and the same on one B200 in the Blackwell image. Launch from the repository root: ``modal run -m
+H200, and the same on one B200 in the Blackwell image. Launch from ``competition/``: ``modal run -m
 mini_profile.dev_app::cpu --command "<command>"`` (or ``::l4``, ``::h200``, ``::b200``, or ``::cpu_shards`` for one
 command over several containers)."""
 
@@ -42,7 +42,7 @@ def _image(tag: str) -> modal.Image:
             }
         )
         .add_local_dir(
-            Path(__file__).resolve().parents[1],
+            Path(__file__).resolve().parents[2],
             str(CHECKOUT),
             ignore=["**/__pycache__", "**/*.log", ".ruff_cache", ".pytest_cache"],
         )
