@@ -1,0 +1,36 @@
+[compare] scratch root /tmp/reference (from --root)
+[compare] inkling2-mini-sft-lora-1gpu: 24 measured launches and 2 discarded warm-up launches, each a model load and 25 steps. A launch an earlier run of the same base, head and kit finished is read back.
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/warm-up-head
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/warm-up-base
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-3
+inkling2-mini-sft-lora-1gpu: base 6fe2d75d1a09, head 1cab1897bc8b
+point                    base tokens/s/GPU   head tokens/s/GPU  speedup  base GiB  head GiB  checks
+seq 1k, batch 1                    1,059.3             1,221.8    1.153      53.6      51.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 4k, batch 1                    2,678.0             4,223.9    1.577      66.7      56.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 8k, batch 1                    2,740.9             4,998.2    1.824      84.2      62.8  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 8k, batch 2                    2,822.7             5,168.6    1.831     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+gain (geometric mean over 4 of 4 points): 1.570 (+57.0%, 4 points outside noise)
+[compare] wrote /tmp/reference/results/inkling2-mini-sft-lora-1gpu/result.json
