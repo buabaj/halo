@@ -287,7 +287,7 @@ The full run of that tree, all 12 points at 5 repeats a side on one H200 with 64
 | 8k×2 | 1.528 | 1.627 |
 | 16k×1 | 1.470 | 1.553 |
 
-A row of 32,768 tokens trains at 3,265.3 tokens a second in 103.3 GiB. The manifest's `result` block is this run's, and its reproduce command ran from fresh clones of both commits: 250 s on the change with an empty cache, 197 s on the base, with the same batch digests.
+A row of 32,768 tokens trains at 3,265.3 tokens a second in 103.3 GiB. The manifest's reproduce command ran on this tree from fresh clones of both commits: 250 s on the change with an empty cache, 197 s on the base, with the same batch digests.
 
 `confessions/`, the folder of the project this one replaced, is out of the tree, and `mini_profile/` sits under `competition/`.
 
@@ -301,7 +301,23 @@ A row of 32,768 tokens trains at 3,265.3 tokens a second in 103.3 GiB. The manif
 
 The plan gains 3.4% and 2.9% at 8,192 tokens and nothing at 1,024. Its losses equal full checkpointing's through step 3 and differ after it by at most 2.29% at 1k×1 and 0.20% at 8,192 tokens.
 
-A microbenchmark swept the attention kernel's tiles on the H200. The shipped tiles take 887 ms of a step's attention calls at 8,192 tokens, and the best choice, backward tiles `BLOCK_N1` and `BLOCK_M2` at 128 with forward tiles of 128 by 32, takes 680 ms. The same backward tiles run 28% slower than the shipped ones on a B200, so a change would be per architecture. The file is unchanged, and the participant has the account.
+A microbenchmark swept the attention kernel's tiles on the H200. The shipped tiles take 887 ms of a step's attention calls at 8,192 tokens, and the best choice, backward tiles `BLOCK_N1` and `BLOCK_M2` at 128 with forward tiles of 128 by 32, takes 680 ms. The same backward tiles run 28% slower than the shipped ones on a B200, so a change would be per architecture. The participant approved the change for Hopper alone, and `_SM90_KERNEL_OPTIONS` carries it while every other architecture keeps the shipped tiles.
+
+With the tiles the full run, again 12 points at 5 repeats on one H200, passes every check and gains 1.587, and the subset gains 1.570:
+
+| Point | Before the tiles | With them |
+|---|---|---|
+| 1k×1 | 1.156 | 1.136 |
+| 1k×16 | 1.588 | 1.648 |
+| 2k×1 | 1.150 | 1.152 |
+| 2k×8 | 1.645 | 1.761 |
+| 4k×1 | 1.511 | 1.578 |
+| 4k×5 | 1.649 | 1.798 |
+| 8k×1 | 1.625 | 1.818 |
+| 8k×2 | 1.627 | 1.828 |
+| 16k×1 | 1.553 | 1.786 |
+
+A row of 32,768 tokens now trains at 3,847.2 tokens a second. The step-1 loss at 1k×1 is 1.28219, which leaves 0.38% under the band's edge. The manifest's `result` block is this run's.
 
 On one B200 in the Blackwell image the three kernel test files pass at `34c214f7`, and one cold launch at 8k×1 measured 5,777.2 tokens a second at a 62.9 GiB peak.
 
@@ -324,14 +340,15 @@ The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000
 
 ## Spend
 
-About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, and the second full run to about $42. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
+About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, the second full run to about $42, and the tile change's checks, subset and full run to about $55. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
 
 ## Files
 
 - `full-933da664/`: the full run's `result.json`, its console and `report.txt`, the kit's table and result block.
 - `subset-933da664/`: the subset run's `result.json` and console.
 - `subset-0ef0503c/`: the same for the tree with the clip and gate kernels.
-- `full-6699c2f2/`: the full run of that tree, the source of the manifest's `result` block.
+- `full-6699c2f2/`: the full run of that tree.
+- `subset-1cab1897/` and `full-1cab1897/`: the subset and full runs with the Hopper tiles, the second the source of the manifest's `result` block.
 - `w7-per-call-plan/` and `w10-l2-clip-output-gate/`: the planned and fully checkpointed launches at three shapes, before and after the clip and gate kernels, produced by `competition/mini_profile/plan_measure.sh`.
 - `profile-head-933da664/`: the frozen tree's profile.
 - `attention-tiles/`: the tile sweep on the H200 and four choices on a B200, produced by `competition/mini_profile/flex_tile_sweep.py`.
