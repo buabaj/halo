@@ -1,0 +1,66 @@
+inkling2-mini-sft-lora-1gpu: base 6fe2d75d1a09, head 6699c2f25062
+point                    base tokens/s/GPU   head tokens/s/GPU  speedup  base GiB  head GiB  checks
+seq 1k, batch 1                    1,064.6             1,230.4    1.156      53.6      51.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 1k, batch 16                   2,703.4             4,291.7    1.588     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 2k, batch 1                    2,118.8             2,436.3    1.150      58.0      52.6  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 2k, batch 8                    2,869.9             4,721.8    1.645     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 4k, batch 1                    2,682.8             4,053.1    1.511      66.7      56.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 4k, batch 5                    2,902.4             4,785.4    1.649     136.6      83.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 8k, batch 1                    2,743.9             4,459.3    1.625      84.2      62.8  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 8k, batch 2                    2,818.2             4,585.3    1.627     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 16k, batch 1                   2,614.8             4,060.6    1.553     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 32k, batch 1                         -             3,265.3        -         -     103.3  does not fit on base
+gain (geometric mean over 9 of 10 points): 1.487 (+48.7%, 9 points outside noise)
+
+result:
+  metric: tokens per second per GPU, geometric mean over the reference row's points
+  unit: tokens/s/GPU
+  repeats: 5
+  seed: 42
+  baseline: 2411.3
+  value: 3585.1
+  conditions: 'reference row inkling2-mini-sft-lora-1gpu (scripts/benchmarks/reference/rows.yaml), 25 steps, one discarded
+    warm-up launch per side, 5 interleaved repeats per side, base 6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2, gain 1.4868 (+48.68%):
+    the geometric mean of the speedups of the 9 points both sides fit, a point within noise counted as 1.0 (none). Not measured:
+    seq 32k, batch 1 does not fit on the base; seq 32k, largest batch that fits (1) does not fit on the base. Checks passed
+    on every repeat: finite_loss, batch_digests, order, data, step1_loss, loss_band, loss_mean. Peak allocated GiB, base/head:
+    seq 1k, batch 1 53.6/51.0; seq 1k, largest batch that fits (16) 119.2/76.3; seq 2k, batch 1 58.0/52.6; seq 2k, largest
+    batch that fits (8) 119.2/76.3; seq 4k, batch 1 66.7/56.0; seq 4k, largest batch that fits (5) 136.6/83.0; seq 8k, batch
+    1 84.2/62.8; seq 8k, largest batch that fits (2) 119.2/76.3; seq 16k, batch 1 119.2/76.3; seq 16k, largest batch that
+    fits (1) 119.2/76.3; seq 32k, batch 1 -/103.3; seq 32k, largest batch that fits (1) -/103.3. Median seconds from launch
+    to the end of step 1, base/head: seq 1k, batch 1 57.9/56.1; seq 1k, largest batch that fits (16) 66.1/63.1; seq 2k, batch
+    1 60.7/57.7; seq 2k, largest batch that fits (8) 59.7/57.2; seq 4k, batch 1 54.9/54.5; seq 4k, largest batch that fits
+    (5) 67.1/64.4; seq 8k, batch 1 63.7/60.4; seq 8k, largest batch that fits (2) 66.8/62.4; seq 16k, batch 1 66.4/62.6; seq
+    16k, largest batch that fits (1) 66.4/62.6; seq 32k, batch 1 -/68.2; seq 32k, largest batch that fits (1) -/68.2.'
+  points:
+  - label: seq 1k, batch 1
+    baseline: 1064.6
+    value: 1230.4
+  - label: seq 1k, largest batch that fits (16)
+    baseline: 2703.4
+    value: 4291.7
+  - label: seq 2k, batch 1
+    baseline: 2118.8
+    value: 2436.3
+  - label: seq 2k, largest batch that fits (8)
+    baseline: 2869.9
+    value: 4721.8
+  - label: seq 4k, batch 1
+    baseline: 2682.8
+    value: 4053.1
+  - label: seq 4k, largest batch that fits (5)
+    baseline: 2902.4
+    value: 4785.4
+  - label: seq 8k, batch 1
+    baseline: 2743.9
+    value: 4459.3
+  - label: seq 8k, largest batch that fits (2)
+    baseline: 2818.2
+    value: 4585.3
+  - label: seq 16k, batch 1
+    baseline: 2614.8
+    value: 4060.6
+  - label: seq 16k, largest batch that fits (1)
+    baseline: 2614.8
+    value: 4060.6
+

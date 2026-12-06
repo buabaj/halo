@@ -1,0 +1,149 @@
+[compare] scratch root /tmp/reference (from --root)
+[compare] inkling2-mini-sft-lora-1gpu: 120 measured launches, up to 36 largest-batch probes and 2 discarded warm-up launches, each a model load and 25 steps. A launch an earlier run of the same base, head and kit finished is read back.
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/1024x1
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/1024x2
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 4 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/1024x4
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/1024x8
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/1024x16
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 32 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/1024x32
+[compare] seq 1k, batch max: the base fits batch 16
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/2048x1
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/2048x2
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 4 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/2048x4
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/2048x8
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 16 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/2048x16
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 12 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/2048x12
+[compare] seq 2k, batch max: the base fits batch 8
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/4096x1
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/4096x2
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 4 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/4096x4
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/4096x8
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 6 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/4096x6
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/4096x5
+[compare] seq 4k, batch max: the base fits batch 5
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/8192x1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/8192x2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 4 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/8192x4
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 3 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/8192x3
+[compare] seq 8k, batch max: the base fits batch 2
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/16384x1
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/16384x2
+[compare] seq 16k, batch max: the base fits batch 1
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/max-batch/32768x1
+[compare] seq 32k, batch max: the base fits batch - (not even 1)
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/warm-up-head
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/warm-up-base
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x1/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 1k, batch 16 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/1024x16/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x1/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 2k, batch 8 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/2048x8/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x1/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 4k, batch 5 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/4096x5/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x1/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 8k, batch 2 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/8192x2/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/base-5
+[compare] inkling2-mini-sft-lora-1gpu seq 16k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/16384x1/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/head-1
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/base-1
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/base-2
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/head-2
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/head-3
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/base-3
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/base-4
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/head-4
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 head in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/head-5
+[compare] inkling2-mini-sft-lora-1gpu seq 32k, batch 1 base in /tmp/reference/results/inkling2-mini-sft-lora-1gpu/32768x1/base-5
+inkling2-mini-sft-lora-1gpu: base 6fe2d75d1a09, head 6699c2f25062
+point                    base tokens/s/GPU   head tokens/s/GPU  speedup  base GiB  head GiB  checks
+seq 1k, batch 1                    1,064.6             1,230.4    1.156      53.6      51.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 1k, batch 16                   2,703.4             4,291.7    1.588     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 2k, batch 1                    2,118.8             2,436.3    1.150      58.0      52.6  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 2k, batch 8                    2,869.9             4,721.8    1.645     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 4k, batch 1                    2,682.8             4,053.1    1.511      66.7      56.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 4k, batch 5                    2,902.4             4,785.4    1.649     136.6      83.0  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 8k, batch 1                    2,743.9             4,459.3    1.625      84.2      62.8  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 8k, batch 2                    2,818.2             4,585.3    1.627     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 16k, batch 1                   2,614.8             4,060.6    1.553     119.2      76.3  finite_loss ok, batch_digests ok, order ok, data ok, step1_loss ok, loss_band ok, loss_mean ok
+seq 32k, batch 1                         -             3,265.3        -         -     103.3  does not fit on base
+gain (geometric mean over 9 of 10 points): 1.487 (+48.7%, 9 points outside noise)
+[compare] wrote /tmp/reference/results/inkling2-mini-sft-lora-1gpu/result.json
