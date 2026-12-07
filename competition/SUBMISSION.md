@@ -16,22 +16,22 @@ Inkling-2-Mini's SFT step spends much of its time in chains of small elementwise
 
 ## Result
 
-The geometric mean over the row's points goes from 2,409.8 to 3,825.4 tokens/s/GPU, a gain of 1.5874 over the 9 shapes both commits fit. That is one H200, seed 42, 25 steps, 5 interleaved repeats a side, with every check passing on every repeat.
+The geometric mean over the row's points goes from 2,416.0 to 3,838.6 tokens/s/GPU, a gain of 1.5888 over the 9 shapes both commits fit. That is one H200, seed 42, 25 steps, 5 interleaved repeats a side, with every check passing on every repeat.
 
 | Point | Base | Change | Peak GiB, base/change |
 |---|---|---|---|
-| seq 1k, batch 1 | 1,061.2 | 1,205.3 | 53.6/51.0 |
-| seq 1k, batch 16 | 2,708.1 | 4,463.8 | 119.2/76.3 |
-| seq 2k, batch 1 | 2,084.8 | 2,402.5 | 58.0/52.6 |
-| seq 2k, batch 8 | 2,878.1 | 5,068.7 | 119.2/76.3 |
-| seq 4k, batch 1 | 2,688.2 | 4,243.2 | 66.7/56.0 |
-| seq 4k, batch 5 | 2,909.3 | 5,230.8 | 136.6/83.0 |
-| seq 8k, batch 1 | 2,751.3 | 5,002.2 | 84.2/62.8 |
-| seq 8k, batch 2 | 2,821.4 | 5,158.3 | 119.2/76.3 |
-| seq 16k, batch 1, also its largest batch | 2,618.4 | 4,675.3 | 119.2/76.3 |
+| seq 1k, batch 1 | 1,077.7 | 1,228.3 | 53.6/51.0 |
+| seq 1k, batch 16 | 2,706.8 | 4,462.1 | 119.2/76.3 |
+| seq 2k, batch 1 | 2,106.0 | 2,413.1 | 58.0/52.6 |
+| seq 2k, batch 8 | 2,875.7 | 5,072.5 | 119.2/76.3 |
+| seq 4k, batch 1 | 2,682.3 | 4,253.9 | 66.7/56.0 |
+| seq 4k, batch 5 | 2,906.8 | 5,230.0 | 136.6/83.0 |
+| seq 8k, batch 1 | 2,749.5 | 5,009.2 | 84.2/62.8 |
+| seq 8k, batch 2 | 2,826.6 | 5,169.0 | 119.2/76.3 |
+| seq 16k, batch 1, also its largest batch | 2,619.7 | 4,681.9 | 119.2/76.3 |
 | seq 32k, batch 1 | does not fit | not in the gain | -/103.3 |
 
-Each change's lines under `halo/` against the gain it brought at seq 8k, batch 1, on top of the changes above it:
+Each change's lines under `halo/` against the gain it brought at seq 8k, batch 1, on top of the changes above it, measured against the earlier base commit:
 
 | Change | Lines added | Gain |
 |---|---|---|
@@ -55,7 +55,7 @@ The final diff adds 1582 lines and removes 122 in 18 files of `halo/`.
 python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 8192x1
 ```
 
-It needs 1 GPU, was measured on an H200 and took 4.2 minutes from an empty cache.
+It needs 1 GPU, was measured on an H200 and took 4.1 minutes from an empty cache.
 
 ## What it builds on
 
@@ -66,7 +66,7 @@ It needs 1 GPU, was measured on an H200 and took 4.2 minutes from an empty cache
 
 ## Limits
 
-At batch 1 the step gains 13.6% at 1,024 tokens and 15.2% at 2,048, where the host binds it. The step-1 loss at 1,024 tokens, batch 1 has 0.38% of room inside its band. Nothing was measured on more than one GPU, on Inkling 2 Small or on another GPU type, and on one B200 only the kernel tests ran.
+At batch 1 the step gains 14.0% at 1,024 tokens and 14.6% at 2,048, where the host binds it. The step-1 loss at 1,024 tokens, batch 1 has 0.38% of room inside its band. Nothing was measured on more than one GPU, on Inkling 2 Small or on another GPU type, and on one B200 only the kernel tests ran.
 
 ## Corrections to the brief
 

@@ -58,7 +58,7 @@ run:
   config: "scripts/benchmarks/reference/configs/inkling2-mini-sft-lora-1gpu.yaml"        # path of the configuration it uses, if any
   gpus: 1           # GPUs it needs, 1 to 8, on one node
   hardware: "H200"      # GPU type you measured on: H100 | H200 | B200 | B300 | RTX 6000 PRO. You are ranked per type.
-  minutes: 4.2      # how long the command takes on that hardware
+  minutes: 4.1      # how long the command takes on that hardware
 
 # ------------------------------------------------------------------------------------------------------------
 # 3. What you measured                                                                          (every track)
@@ -72,10 +72,10 @@ result:
   unit: tokens/s/GPU
   repeats: 5
   seed: 42
-  baseline: 2409.8
-  value: 3825.4
+  baseline: 2416.0
+  value: 3838.6
   conditions: 'reference row inkling2-mini-sft-lora-1gpu (scripts/benchmarks/reference/rows.yaml), 25 steps, one discarded
-    warm-up launch per side, 5 interleaved repeats per side, base 6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2, gain 1.5874 (+58.74%):
+    warm-up launch per side, 5 interleaved repeats per side, base 70cd62be9e925056afac9b8fa005bb72573079f8, gain 1.5888 (+58.88%):
     the geometric mean of the speedups of the 9 points both sides fit, a point within noise counted as 1.0 (none). Not measured:
     seq 32k, batch 1 does not fit on the base; seq 32k, largest batch that fits (1) does not fit on the base. Checks passed
     on every repeat: finite_loss, batch_digests, order, data, step1_loss, loss_band, loss_mean. Peak allocated GiB, base/head:
@@ -83,41 +83,58 @@ result:
     batch that fits (8) 119.2/76.3; seq 4k, batch 1 66.7/56.0; seq 4k, largest batch that fits (5) 136.6/83.0; seq 8k, batch
     1 84.2/62.8; seq 8k, largest batch that fits (2) 119.2/76.3; seq 16k, batch 1 119.2/76.3; seq 16k, largest batch that
     fits (1) 119.2/76.3; seq 32k, batch 1 -/103.3; seq 32k, largest batch that fits (1) -/103.3. Median seconds from launch
-    to the end of step 1, base/head: seq 1k, batch 1 55.3/53.9; seq 1k, largest batch that fits (16) 60.2/57.1; seq 2k, batch
-    1 54.2/53.2; seq 2k, largest batch that fits (8) 59.6/56.1; seq 4k, batch 1 55.2/53.6; seq 4k, largest batch that fits
-    (5) 67.3/62.0; seq 8k, batch 1 62.6/55.5; seq 8k, largest batch that fits (2) 64.7/61.7; seq 16k, batch 1 66.5/61.5; seq
-    16k, largest batch that fits (1) 66.5/61.5; seq 32k, batch 1 -/66.3; seq 32k, largest batch that fits (1) -/66.3.'
+    to the end of step 1, base/head: seq 1k, batch 1 56.4/55.7; seq 1k, largest batch that fits (16) 61.6/58.5; seq 2k, batch
+    1 60.0/58.4; seq 2k, largest batch that fits (8) 64.4/61.2; seq 4k, batch 1 60.5/58.5; seq 4k, largest batch that fits
+    (5) 63.0/57.5; seq 8k, batch 1 61.9/59.1; seq 8k, largest batch that fits (2) 65.3/60.4; seq 16k, batch 1 64.5/61.2; seq
+    16k, largest batch that fits (1) 64.5/61.2; seq 32k, batch 1 -/65.9; seq 32k, largest batch that fits (1) -/65.9. Median
+    seconds from launch to the start of the measured window, base/head: seq 1k, batch 1 60.2/59.1; seq 1k, largest batch that
+    fits (16) 85.8/73.2; seq 2k, batch 1 63.9/61.9; seq 2k, largest batch that fits (8) 87.2/74.1; seq 4k, batch 1 66.6/62.4;
+    seq 4k, largest batch that fits (5) 93.6/73.2; seq 8k, batch 1 73.8/65.6; seq 8k, largest batch that fits (2) 88.5/73.1;
+    seq 16k, batch 1 89.5/75.2; seq 16k, largest batch that fits (1) 89.5/75.2; seq 32k, batch 1 -/100.0; seq 32k, largest
+    batch that fits (1) -/100.0. Step-1 gradient norm, the base''s median and range and the head''s median, printed and not
+    judged: seq 1k, batch 1 0.5 (0.5 to 0.5)/0.5; seq 1k, largest batch that fits (16) 0.3 (0.3 to 0.3)/0.3; seq 2k, batch
+    1 0.4 (0.4 to 0.4)/0.4; seq 2k, largest batch that fits (8) 0.2 (0.2 to 0.2)/0.2; seq 4k, batch 1 0.3 (0.3 to 0.3)/0.3;
+    seq 4k, largest batch that fits (5) 0.2 (0.2 to 0.2)/0.2; seq 8k, batch 1 0.2 (0.2 to 0.2)/0.2; seq 8k, largest batch
+    that fits (2) 0.2 (0.2 to 0.2)/0.2; seq 16k, batch 1 0.2 (0.2 to 0.2)/0.2; seq 16k, largest batch that fits (1) 0.2 (0.2
+    to 0.2)/0.2; seq 32k, batch 1 - (- to -)/0.2; seq 32k, largest batch that fits (1) - (- to -)/0.2. The update record,
+    printed and not judged: the fewest parameters an optimizer step ran over while they held a gradient, base/head, and whether
+    every repeat''s optimizer steps matched the first base repeat''s: seq 1k, batch 1 240/240, as the first base repeat; seq
+    1k, largest batch that fits (16) 240/240, as the first base repeat; seq 2k, batch 1 240/240, as the first base repeat;
+    seq 2k, largest batch that fits (8) 240/240, as the first base repeat; seq 4k, batch 1 240/240, as the first base repeat;
+    seq 4k, largest batch that fits (5) 240/240, as the first base repeat; seq 8k, batch 1 240/240, as the first base repeat;
+    seq 8k, largest batch that fits (2) 240/240, as the first base repeat; seq 16k, batch 1 240/240, as the first base repeat;
+    seq 16k, largest batch that fits (1) 240/240, as the first base repeat.'
   points:
   - label: seq 1k, batch 1
-    baseline: 1061.2
-    value: 1205.3
+    baseline: 1077.7
+    value: 1228.3
   - label: seq 1k, largest batch that fits (16)
-    baseline: 2708.1
-    value: 4463.8
+    baseline: 2706.8
+    value: 4462.1
   - label: seq 2k, batch 1
-    baseline: 2084.8
-    value: 2402.5
+    baseline: 2106.0
+    value: 2413.1
   - label: seq 2k, largest batch that fits (8)
-    baseline: 2878.1
-    value: 5068.7
+    baseline: 2875.7
+    value: 5072.5
   - label: seq 4k, batch 1
-    baseline: 2688.2
-    value: 4243.2
+    baseline: 2682.3
+    value: 4253.9
   - label: seq 4k, largest batch that fits (5)
-    baseline: 2909.3
-    value: 5230.8
+    baseline: 2906.8
+    value: 5230.0
   - label: seq 8k, batch 1
-    baseline: 2751.3
-    value: 5002.2
+    baseline: 2749.5
+    value: 5009.2
   - label: seq 8k, largest batch that fits (2)
-    baseline: 2821.4
-    value: 5158.3
+    baseline: 2826.6
+    value: 5169.0
   - label: seq 16k, batch 1
-    baseline: 2618.4
-    value: 4675.3
+    baseline: 2619.7
+    value: 4681.9
   - label: seq 16k, largest batch that fits (1)
-    baseline: 2618.4
-    value: 4675.3
+    baseline: 2619.7
+    value: 4681.9
 
 # ------------------------------------------------------------------------------------------------------------
 # 4. Optimization tracks                                                                         (opt-* only)
@@ -198,10 +215,10 @@ writeup: ""         # address of your writeup on your HuggingFace Space or on Lo
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
                     # a "Platforms used" section.
-artifacts: ["competition/tight-loop/full-1cab1897/result.json", "competition/tight-loop/full-1cab1897/report.txt", "competition/tight-loop/full-1cab1897/console.txt", "competition/tight-loop/report.md", "competition/tight-loop"]       # paths with logs, traces or profiles
+artifacts: ["competition/tight-loop/full-0a691130/result.json", "competition/tight-loop/full-0a691130/report.txt", "competition/tight-loop/full-0a691130/console.txt", "competition/tight-loop/report.md", "competition/tight-loop"]       # paths with logs, traces or profiles
 agents: [{name: "Claude Code", model: "claude-fable-5-2"}]  # coding agents used: - {name: "Claude Code", model: "..."}
-notes: "The result is the full run of commit 1cab1897bc8b7db37cc3c32e749594e5b88c2f2c, and the commits after it change nothing under halo/ or tests/. run.command took 250 s from an empty scratch root and HF cache on the tree before the attention tiles, and 197 s on the base commit with the model cached. Both printed the same batch_digests_sha256. What follows is the lines each change added under halo/ as committed, with the gain it brought at 8,192 tokens, batch 1 on top of the changes before it. The gains come from development runs of 3 repeats unless marked. Fused loss: 31 lines, 1.006, inside the noise, and the peak falls from 84.2 to 72.4 GiB. Unweighted RMS norm: 37 lines, 1.089. Message read: 15 lines, 1.007, inside the noise. Softcapped SwiGLU: 49 lines, 1.122. Block attention residual: 323 lines, 1.124. Message gate: 269 lines, 1.053 from one launch. Short convolution: 233 lines, 1.035 from one launch. Off switch: 11 lines, no change. L2 clips and output gate: 359 lines, 1.066, the ratio of two full runs. Attention tiles on Hopper: 20 lines, 1.119, the ratio of two full runs. The final diff adds 1582 lines and removes 122 in 18 files of halo/. The per-call checkpointing plan is 266 of them. It is off by default, the row's config does not name it, and with a ceiling at the base's peak it measured 1.034 at 8,192 tokens, batch 1 in 2 launches a side. The softcapped SwiGLU changes two paths listed in .github/sensitive-paths, with the participant's approval of a written account. Every measurement ran on Modal, and the full run on one H200 with 64 host cores."           # free form: anything else the judges should know
-limitations: "At batch 1 the step gains 13.6% at 1,024 tokens and 15.2% at 2,048, where the host binds it, against 58% to 83% at every other shape. The step-1 loss at 1,024 tokens, batch 1 is 1.2822 inside a band that ends at 1.2871, so that check has 0.38% of room. The attention tiles were measured on an H200 alone, and an H100 takes them unmeasured. Nothing was measured on more than one GPU, on Inkling 2 Small, whose classes the same patches reach, or on an H100, a B300 or an RTX 6000 PRO. On one B200 the kernel tests pass and no rate was compared. The five new kernels add 931 lines that only Inkling 2 uses. The per-call plan runs on one rank over unpacked rows and refuses every other layout."     # free form: where it does not help, what it costs, what you did not test
+notes: "The result is the full run of commit 0a691130fb9ea36469991ee351cafc402c878959, and the commits after it change nothing under halo/ or tests/. run.command took 243 s on the change from an empty scratch root and HF cache, and 201 s on the base commit with the model cached. Both printed the same batch_digests_sha256. What follows is the lines each change added under halo/ as committed, with the gain it brought at 8,192 tokens, batch 1 on top of the changes before it. The gains come from development runs of 3 repeats unless marked, all against the earlier base commit 6fe2d75d1a099a2a4648d18ea526f0fc8f463ff2. Fused loss: 31 lines, 1.006, inside the noise, and the peak falls from 84.2 to 72.4 GiB. Unweighted RMS norm: 37 lines, 1.089. Message read: 15 lines, 1.007, inside the noise. Softcapped SwiGLU: 49 lines, 1.122. Block attention residual: 323 lines, 1.124. Message gate: 269 lines, 1.053 from one launch. Short convolution: 233 lines, 1.035 from one launch. Off switch: 11 lines, no change. L2 clips and output gate: 359 lines, 1.066, the ratio of two full runs. Attention tiles on Hopper: 20 lines, 1.119, the ratio of two full runs. The final diff adds 1582 lines and removes 122 in 18 files of halo/. The per-call checkpointing plan is 266 of them. It is off by default, the row's config does not name it, and with a ceiling at the base's peak it measured 1.034 at 8,192 tokens, batch 1 in 2 launches a side. The softcapped SwiGLU changes two paths listed in .github/sensitive-paths, with the participant's approval of a written account. The merge of the base commit resolved one conflict in one of them, with the same approval. Every measurement ran on Modal, and the full run on one H200 with 64 host cores."           # free form: anything else the judges should know
+limitations: "At batch 1 the step gains 14.0% at 1,024 tokens and 14.6% at 2,048, where the host binds it, against 59% to 83% at every other shape. The step-1 loss at 1,024 tokens, batch 1 is 1.2822 inside a band that ends at 1.2871, so that check has 0.38% of room. The attention tiles were measured on an H200 alone, and an H100 takes them unmeasured. Nothing was measured on more than one GPU, on Inkling 2 Small, whose classes the same patches reach, or on an H100, a B300 or an RTX 6000 PRO. On one B200 the kernel tests pass and no rate was compared. The five new kernels add 931 lines that only Inkling 2 uses. The per-call plan runs on one rank over unpacked rows and refuses every other layout."     # free form: where it does not help, what it costs, what you did not test
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
