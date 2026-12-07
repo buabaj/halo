@@ -210,7 +210,7 @@ builds_on:
   - "PyTorch (https://github.com/pytorch/pytorch): torch.nn.functional.rms_norm runs the unweighted RMS norm, and FlexAttention's kernel_options carry the attention kernel's tiles"
   - "Triton (https://github.com/triton-lang/triton): the five new kernel pairs are written in it"
   - "Halo at base_commit (https://github.com/whitecircle/halo): the softcapped SwiGLU extends its fused GLU kernel pair, the per-call plan extends its gradient_checkpointing_plan, and the new kernels follow the conventions of its hyper-connection kernels"
-writeup: ""         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
+writeup: "https://inkling-mini-faster.lovable.app"         # address of your writeup on your HuggingFace Space or on Lovable, open to anyone
                     # without signing in. Required with final_review: true. Keep it online until results
                     # are out. Cover: what you did and why, method, results, how to
                     # reproduce, third-party materials, your team lead (Team lead: @your-github-handle), and
