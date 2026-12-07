@@ -21,6 +21,7 @@ _OUTPUT_TAIL_CHARS = 60_000
 # Read where ``modal run`` is typed: a full reference-kit run asks for more cores and hours than a check does.
 _H200_CORES = float(os.environ.get("MINI_DEV_H200_CORES", "8"))
 _H200_MINUTES = int(os.environ.get("MINI_DEV_H200_MINUTES", "100"))
+_B200_CORES = float(os.environ.get("MINI_DEV_B200_CORES", "8"))
 
 
 def _image(tag: str) -> modal.Image:
@@ -87,7 +88,7 @@ def run_on_l4(command: str) -> dict:
     return _run(command)
 
 
-@app.function(image=_image(BLACKWELL_IMAGE_TAG), gpu="B200", cpu=8, memory=65536, timeout=100 * 60)
+@app.function(image=_image(BLACKWELL_IMAGE_TAG), gpu="B200", cpu=_B200_CORES, memory=65536, timeout=100 * 60)
 def run_on_b200(command: str) -> dict:
     return _run(command)
 
