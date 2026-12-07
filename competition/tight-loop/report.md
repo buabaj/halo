@@ -374,6 +374,17 @@ The CPU tier ran again on the merged tree in the nine directories nearest the ch
 
 The model loading, checkpoint and parallelism tests, 378 files, ran on the head and on the new base. The head passes 8,519 and the base 8,503, and each side skips 247. The same 2 fail on both in the checkpoint preflight test, so no test changes outcome. The head has 18 tests the base lacks, all added with the changes, and the base has the 2 fused loss refusals W1 replaced. The tier's other directories did not run again on the merged tree.
 
+On one B200 in the Blackwell image the kit's subset ran against the new base from head `c64667df`, four points at 3 repeats a side with 32 host cores. Every check passes and the four points gain 1.463, against 1.578 for the same four on the H200:
+
+| Point | Base | Head | Speedup | Peak GiB, base/head |
+|---|---|---|---|---|
+| 1k×1 | 1,398.7 | 1,571.4 | 1.123 | 53.6/50.9 |
+| 4k×1 | 3,785.7 | 5,530.0 | 1.461 | 66.7/56.0 |
+| 8k×1 | 3,835.7 | 6,373.4 | 1.662 | 84.2/62.7 |
+| 8k×2 | 3,884.2 | 6,526.7 | 1.680 | 119.1/76.2 |
+
+The step-1 loss at 1k×1 is 1.28544 there in a band that ends at 1.28867, which leaves 0.25%. Blackwell keeps the shipped attention tiles, so the Hopper tiles add nothing on that card.
+
 ## The whole CPU suite
 
 All 1,271 test files of the CPU tier ran on the frozen tree and on the base. The head passes 24,238 tests and the base 24,207, each side skips 1,270, and the same 51 fail on both, so no test changes outcome. The head has 34 tests the base lacks, all added with the changes and all passing. The base has 3 the head lacks: two asserted that the fused loss refuses a softcapped head and a vocabulary cut, which W1 replaced with tests that it scores them, and one was renamed.
@@ -388,13 +399,13 @@ The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000
 - The W1 run recorded its head as modified, because Modal's mount leaves out two symlinks of the checkout. The later runs restore them and record a clean head.
 - The fit tests, the microbenchmarks, the profile and the gate-only launches ran once each.
 - The frozen tree's full run measured `933da664`. `halo/` and `tests/` are the same there as at `12adbcb2`, where the kernels were frozen, and the commits after it add result files and this report.
-- On a B200 the head has one cold launch at 8k×1, from before the tiles, and the base has none, so the speedup and the loss checks are unmeasured on Blackwell.
+- On a B200 the kit ran four of the row's points at 3 repeats a side, and the other points are unmeasured on Blackwell.
 - At 4,096 tokens the base's largest batch sits 3.2 GiB under the card's limit, so a rerun could measure that point at batch 4.
 - Shares in the last profile section come from the base of 1 December, before the merge.
 
 ## Spend
 
-About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, the second full run to about $42, the tile change's checks, subset and full run to about $55, and the merge of the new base with its tests, subset and full run to about $91. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and they sum to about $322. Modal's billing summary for December read $303.60 on 7 December.
+About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, the second full run to about $42, the tile change's checks, subset and full run to about $55, and the merge of the new base with its tests, subset and full run to about $91. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and they sum to about $322. Modal's billing summary for December read $303.60 on 7 December before the B200 subset and $310.64 after it.
 
 ## Files
 
@@ -403,6 +414,7 @@ About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU
 - `subset-0ef0503c/`: the same for the tree with the clip and gate kernels.
 - `full-6699c2f2/`: the full run of that tree.
 - `subset-1cab1897/` and `full-1cab1897/`: the subset and full runs with the Hopper tiles.
+- `subset-b200-c64667df/`: the subset run on one B200 against the new base.
 - `subset-0a691130/` and `full-0a691130/`: the subset and full runs against the new base, the second the source of the manifest's `result` block.
 - `w7-per-call-plan/` and `w10-l2-clip-output-gate/`: the planned and fully checkpointed launches at three shapes, before and after the clip and gate kernels, produced by `competition/mini_profile/plan_measure.sh`.
 - `profile-head-933da664/`: the frozen tree's profile.

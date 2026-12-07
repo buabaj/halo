@@ -66,7 +66,7 @@ It needs 1 GPU, was measured on an H200 and took 4.1 minutes from an empty cache
 
 ## Limits
 
-At batch 1 the step gains 14.0% at 1,024 tokens and 14.6% at 2,048, where the host binds it. The step-1 loss at 1,024 tokens, batch 1 has 0.38% of room inside its band. Nothing was measured on more than one GPU, on Inkling 2 Small or on another GPU type, and on one B200 only the kernel tests ran.
+At batch 1 the step gains 14.0% at 1,024 tokens and 14.6% at 2,048, where the host binds it. The step-1 loss at 1,024 tokens, batch 1 has 0.38% of room inside its band. On one B200 a subset of four points gains 1.463 with every check passing, and the step-1 loss has 0.25% of room there. Nothing was measured on more than one GPU, on Inkling 2 Small or on a third GPU type.
 
 ## Corrections to the brief
 
