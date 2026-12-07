@@ -37,7 +37,7 @@ The table sets each change's lines under `halo/` against the gain it brought at 
 
 The diff under `halo/` adds 1,582 lines and removes 122 in 18 files. Later changes rewrote some lines that earlier ones added, so the column sums to more than that. The checkpointing plan is off by default and the kit's config cannot name it, so its 266 lines add size and no scored gain.
 
-What is left is the writeup, the final review of the manifest and the push to the public fork.
+The writeup is at https://inkling-mini-faster.lovable.app, and the manifest is marked as the final review.
 
 The sections from [What ran](#what-ran) to [The plan at the freeze](#the-plan-at-the-freeze) describe the frozen tree of 4 December, and [After the unfreeze](#after-the-unfreeze) has everything since.
 
