@@ -4,15 +4,42 @@ Track `opt-inkling`, category SFT step time, row `inkling2-mini-sft-lora-1gpu`, 
 
 ## Decision
 
-The submitted tree gains 1.589 over the row on one H200 against Halo's `competition` tip `70cd62be`, with every check passing on every repeat. It holds the frozen tree's seven changes, kernels for the L2 clips and the attention's output gate, and wider attention tiles on Hopper. [After the unfreeze](#after-the-unfreeze) has their measurements, and the sections before it describe the frozen tree of 4 December, starting with the rest of this one.
+The submitted tree gains 1.589 over the row on one H200 against Halo's `competition` tip `70cd62be`, with every check passing on every repeat. The brief's target was 1.31 and its stretch 1.52. A row of 32,768 tokens, which runs out of memory on the base, trains at 3,851.4 tokens a second in 103.3 GiB, and the kit leaves it out of the gain.
 
-The kernels are frozen, on the participant's word of 4 December, and the full run of the kit is clean. Over the row's 12 points the frozen tree gains 1.421 on one H200. That is the geometric mean over the 9 shapes both sides fit, every one of them outside the noise margin, with every check passing on every repeat. The brief's target was 1.31 and its stretch 1.52. A row of 32,768 tokens, which runs out of memory on the base, trains at 3,128.2 tokens a second in 103.9 GiB, and the kit leaves it out of the gain.
+The gain is uneven. Batch 1 at 1,024 and 2,048 tokens gains 14.0% and 14.6%, where the step is bound by the host, and every other shape gains between 58.6% and 82.9%.
 
-The gain is uneven. Batch 1 at 1,024 and 2,048 tokens gains 15.8% and 14.5%, where the step is bound by the host, and every other shape gains between 46.0% and 54.6%.
+It came in four full runs, each 12 points at 5 repeats a side:
 
-Seven changes are in, and each computes the same function as before. Three of the seven are not in the brief. They are Triton kernel pairs for the block attention residual, Mini's message gate and the static short convolution, which a profile of the fourth change's head ranked first among what was left. None touches a path in `.github/sensitive-paths`. The fourth change, the fused softcapped SwiGLU (W2), touches two, and the participant approved the account in [W2, approved and measured](#w2-approved-and-measured) before it was written.
+| Tree | Gain |
+|---|---|
+| The frozen tree of 4 December, seven changes | 1.421 |
+| With kernels for the L2 clips and the attention's output gate | 1.487 |
+| With wider attention tiles on Hopper | 1.587 |
+| The same tree on Halo's newer tip | 1.589 |
 
-What is left is the submission: the manifest's `run` and `result` blocks, `SUBMISSION.md`, the writeup, and a decision on what of `confessions/` and `mini_profile/` stays in the submitted diff. The change in `halo/` is 963 added lines, and the judges score a small change.
+Nine changes fuse chains of small operators and a tenth widens the attention kernel's tiles on Hopper, and each computes the same function as before. The participant approved the account of W2, which touches two paths in `.github/sensitive-paths`, then the tile change and the resolution of the merge's one conflict.
+
+The table sets each change's lines under `halo/` against the gain it brought at 8k×1 on top of the changes above it, measured against the earlier base `6fe2d75d`:
+
+| Change | Lines added | Gain at 8k×1 |
+|---|---|---|
+| W1, the fused loss | 31 | 1.006, inside the noise |
+| W3, the unweighted norm | 37 | 1.089 |
+| W4b, the message read | 15 | 1.007, inside the noise |
+| W2, the softcapped SwiGLU | 49 | 1.122 |
+| Block attention residual | 323 | 1.124 |
+| Message gate | 269 | 1.053, from one launch |
+| Short convolution | 233 | 1.035, from one launch |
+| Off switch | 11 | no change |
+| L2 clips and output gate | 359 | 1.066 |
+| Attention tiles on Hopper | 20 | 1.119, the ratio of two full runs |
+| Per-call checkpointing plan, opt-in | 266 | 1.034, in no scored number |
+
+The diff under `halo/` adds 1,582 lines and removes 122 in 18 files. Later changes rewrote some lines that earlier ones added, so the column sums to more than that. The checkpointing plan is off by default and the kit's config cannot name it, so its 266 lines add size and no scored gain.
+
+What is left is the writeup, the final review of the manifest and the push to the public fork.
+
+The sections from [What ran](#what-ran) to [The plan at the freeze](#the-plan-at-the-freeze) describe the frozen tree of 4 December, and [After the unfreeze](#after-the-unfreeze) has everything since.
 
 ## What ran
 
@@ -243,9 +270,9 @@ The participant approved the account below on 2 December, and the change is comm
 
 Measured, W2 took the 8k speedup from 1.103 to 1.237, the 8k peak from 66.2 to 64.3 GiB, and the 32k row from 117.2 GiB at 2,458.5 tokens a second to 109.4 GiB at 2,690.8. The GPU test of the kernel pair passes with the new mode, in fp32 and bf16, packed and split, and all 24 expert layers log `glu_combine=softcapped_silu` where the base logs `glu_combine=forward`.
 
-## What is next
+## The plan at the freeze
 
-This section is the plan as it stood at the freeze, and [After the unfreeze](#after-the-unfreeze) says what became of it. The kernels are frozen, so what remains is the submission.
+This was the plan on 4 December, with the kernels frozen and the submission left to write, and [After the unfreeze](#after-the-unfreeze) says what became of it.
 
 1. The manifest: `run.command`, one `compare.py measure` at one point that the judges rerun inside 30 minutes, the `result` block from `full-933da664/report.txt`, and `builds_on`.
 2. `SUBMISSION.md` and the writeup.
@@ -361,12 +388,13 @@ The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000
 - The W1 run recorded its head as modified, because Modal's mount leaves out two symlinks of the checkout. The later runs restore them and record a clean head.
 - The fit tests, the microbenchmarks, the profile and the gate-only launches ran once each.
 - The frozen tree's full run measured `933da664`. `halo/` and `tests/` are the same there as at `12adbcb2`, where the kernels were frozen, and the commits after it add result files and this report.
+- On a B200 the head has one cold launch at 8k×1, from before the tiles, and the base has none, so the speedup and the loss checks are unmeasured on Blackwell.
 - At 4,096 tokens the base's largest batch sits 3.2 GiB under the card's limit, so a rerun could measure that point at batch 4.
 - Shares in the last profile section come from the base of 1 December, before the merge.
 
 ## Spend
 
-About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, the second full run to about $42, the tile change's checks, subset and full run to about $55, and the merge of the new base with its tests, subset and full run to about $91. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
+About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, the second full run to about $42, the tile change's checks, subset and full run to about $55, and the merge of the new base with its tests, subset and full run to about $91. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and they sum to about $322. Modal's billing summary for December read $303.60 on 7 December.
 
 ## Files
 
