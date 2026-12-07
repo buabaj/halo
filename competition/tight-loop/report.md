@@ -1,8 +1,10 @@
-# Seven exact changes to Inkling-2-Mini's SFT step, measured over the whole row on one H200
+# Fused kernels for Inkling-2-Mini's SFT step, measured over the whole row on one H200
 
 Track `opt-inkling`, category SFT step time, row `inkling2-mini-sft-lora-1gpu`, model `thinkingmachines/Inkling-2-Mini`.
 
 ## Decision
+
+The submitted tree gains 1.589 over the row on one H200 against Halo's `competition` tip `70cd62be`, with every check passing on every repeat. It holds the frozen tree's seven changes, kernels for the L2 clips and the attention's output gate, and wider attention tiles on Hopper. [After the unfreeze](#after-the-unfreeze) has their measurements, and the sections before it describe the frozen tree of 4 December, starting with the rest of this one.
 
 The kernels are frozen, on the participant's word of 4 December, and the full run of the kit is clean. Over the row's 12 points the frozen tree gains 1.421 on one H200. That is the geometric mean over the 9 shapes both sides fit, every one of them outside the noise margin, with every check passing on every repeat. The brief's target was 1.31 and its stretch 1.52. A row of 32,768 tokens, which runs out of memory on the base, trains at 3,128.2 tokens a second in 103.9 GiB, and the kit leaves it out of the gain.
 
@@ -243,7 +245,7 @@ Measured, W2 took the 8k speedup from 1.103 to 1.237, the 8k peak from 66.2 to 6
 
 ## What is next
 
-The kernels are frozen, so what remains is the submission.
+This section is the plan as it stood at the freeze, and [After the unfreeze](#after-the-unfreeze) says what became of it. The kernels are frozen, so what remains is the submission.
 
 1. The manifest: `run.command`, one `compare.py measure` at one point that the judges rerun inside 30 minutes, the `result` block from `full-933da664/report.txt`, and `builds_on`.
 2. `SUBMISSION.md` and the writeup.
@@ -317,9 +319,33 @@ With the tiles the full run, again 12 points at 5 repeats on one H200, passes ev
 | 8k×2 | 1.627 | 1.828 |
 | 16k×1 | 1.553 | 1.786 |
 
-A row of 32,768 tokens now trains at 3,847.2 tokens a second. The step-1 loss at 1k×1 is 1.28219, which leaves 0.38% under the band's edge. The manifest's `result` block is this run's.
+A row of 32,768 tokens now trains at 3,847.2 tokens a second. The step-1 loss at 1k×1 is 1.28219, which leaves 0.38% under the band's edge.
 
 On one B200 in the Blackwell image the three kernel test files pass at `34c214f7`, and one cold launch at 8k×1 measured 5,777.2 tokens a second at a 62.9 GiB peak.
+
+Halo's `competition` branch had moved 88 commits past the base, two of them commits of 2 December that tighten the kit's checks. The branch merged its tip `70cd62be` on 6 December and `base_commit` moved to it. One file conflicted, `halo/distributed/expert_parallel/families/inkling2.py`, where Halo moved the frozen-bank code into a mixin and dropped an import beside the one W2 added. The participant approved the resolution, which keeps W2's import and takes the rest from Halo.
+
+Against the new base the full run, 12 points at 5 repeats on one H200 from head `0a691130`, passes every check and gains 1.589, and the subset gains 1.578:
+
+| Point | Base | Head | Speedup | Speedup on the earlier base |
+|---|---|---|---|---|
+| 1k×1 | 1,077.7 | 1,228.3 | 1.140 | 1.136 |
+| 1k×16 | 2,706.8 | 4,462.1 | 1.648 | 1.648 |
+| 2k×1 | 2,106.0 | 2,413.1 | 1.146 | 1.152 |
+| 2k×8 | 2,875.7 | 5,072.5 | 1.764 | 1.761 |
+| 4k×1 | 2,682.3 | 4,253.9 | 1.586 | 1.578 |
+| 4k×5 | 2,906.8 | 5,230.0 | 1.799 | 1.798 |
+| 8k×1 | 2,749.5 | 5,009.2 | 1.822 | 1.818 |
+| 8k×2 | 2,826.6 | 5,169.0 | 1.829 | 1.828 |
+| 16k×1 | 2,619.7 | 4,681.9 | 1.787 | 1.786 |
+
+A row of 32,768 tokens trains at 3,851.4 tokens a second in 103.3 GiB. The step-1 loss at 1k×1 is still 1.28219, and the diff under `halo/` is the same 1,582 added lines. The manifest's `result` block is this run's. Its reproduce command took 243 s on the merged tree from an empty cache and 201 s on the base, and both printed the same batch digests.
+
+On the merged tree the four kernel test files and the attention test pass on an H200 and on a B200. On an L4 the kernel files pass, and the attention test fails two checks that fail the same way on Halo's tip, because the card lacks the memory and the shared memory per block they need.
+
+The CPU tier ran again on the merged tree in the nine directories nearest the change, which hold all of its tests. The kernel, callback, config and benchmark tests pass 3,255 and fail 4 on the head, in the scripts' help test and in one test of the kit's compare script, and they fail the same way on Halo's tip without the change. The model and convention tests pass 3,462 and fail 6, five in the Gloo harness test and one in the host peak memory test, all among the 51 that failed on both sides of the frozen tree.
+
+The model loading, checkpoint and parallelism tests, 378 files, ran on the head and on the new base. The head passes 8,519 and the base 8,503, and each side skips 247. The same 2 fail on both in the checkpoint preflight test, so no test changes outcome. The head has 18 tests the base lacks, all added with the changes, and the base has the 2 fused loss refusals W1 replaced. The tier's other directories did not run again on the merged tree.
 
 ## The whole CPU suite
 
@@ -334,13 +360,13 @@ The suite took three passes. Modal's sandbox starts the ephemeral ports at 16000
 - The full run is 5 repeats a side on one rented node, and nobody else has rerun it. The development runs are 3 repeats each at 2 of the row's points, in other containers.
 - The W1 run recorded its head as modified, because Modal's mount leaves out two symlinks of the checkout. The later runs restore them and record a clean head.
 - The fit tests, the microbenchmarks, the profile and the gate-only launches ran once each.
-- The full run measured `933da664`. `halo/` and `tests/` are the same there as at `12adbcb2`, where the kernels were frozen, and the commits after it add result files and this report.
+- The frozen tree's full run measured `933da664`. `halo/` and `tests/` are the same there as at `12adbcb2`, where the kernels were frozen, and the commits after it add result files and this report.
 - At 4,096 tokens the base's largest batch sits 3.2 GiB under the card's limit, so a rerun could measure that point at batch 4.
 - Shares in the last profile section come from the base of 1 December, before the merge.
 
 ## Spend
 
-About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, the second full run to about $42, and the tile change's checks, subset and full run to about $55. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
+About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU suite, $8 for the subset run and $42 for the full run. The work after the unfreeze came to about $34 on 5 and 6 December, the subset run's $8 included, the second full run to about $42, the tile change's checks, subset and full run to about $55, and the merge of the new base with its tests, subset and full run to about $91. All of these are estimates from Modal's list prices, about $8 an hour for an H200 with 64 cores and about $0.63 an hour for a CPU container with 8 cores, and Modal's dashboard has the exact figures.
 
 ## Files
 
@@ -348,7 +374,8 @@ About $28 through 2 December, and about $72 on 4 and 5 December: $22 for the CPU
 - `subset-933da664/`: the subset run's `result.json` and console.
 - `subset-0ef0503c/`: the same for the tree with the clip and gate kernels.
 - `full-6699c2f2/`: the full run of that tree.
-- `subset-1cab1897/` and `full-1cab1897/`: the subset and full runs with the Hopper tiles, the second the source of the manifest's `result` block.
+- `subset-1cab1897/` and `full-1cab1897/`: the subset and full runs with the Hopper tiles.
+- `subset-0a691130/` and `full-0a691130/`: the subset and full runs against the new base, the second the source of the manifest's `result` block.
 - `w7-per-call-plan/` and `w10-l2-clip-output-gate/`: the planned and fully checkpointed launches at three shapes, before and after the clip and gate kernels, produced by `competition/mini_profile/plan_measure.sh`.
 - `profile-head-933da664/`: the frozen tree's profile.
 - `attention-tiles/`: the tile sweep on the H200 and four choices on a B200, produced by `competition/mini_profile/flex_tile_sweep.py`.
