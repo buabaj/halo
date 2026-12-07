@@ -12,7 +12,7 @@
 
 ## What changed and why
 
-Inkling-2-Mini's SFT step spends much of its time in chains of small elementwise operators that cast to fp32 and back, and they run 48 times a forward because layers 6 to 17 loop three times. Nine changes fuse those chains, and each computes the same function as before. Four lean on code Halo already had, which are Liger's fused loss for the softcapped head, torch's fused RMS norm, Halo's fused GLU kernel pair for the softcapped SwiGLU, and one stacked read of Mini's previous pass. Five are new Triton kernel pairs under `halo/kernels/`, and `HALO_INKLING2_KERNELS=0` turns them off. On Hopper the family's FlexAttention kernel takes wider tiles. The diff also holds a per-call plan for `gradient_checkpointing_plan: auto`, off by default and in no number below.
+I wanted to know what the loop inside Inkling-2-Mini costs in training. Its SFT step spends much of its time in chains of small elementwise operators that cast to fp32 and back, and they run 48 times a forward because layers 6 to 17 loop three times. I fused those chains in nine changes, and each computes the same function as before. Four lean on code Halo already had, which are Liger's fused loss for the softcapped head, torch's fused RMS norm, Halo's fused GLU kernel pair for the softcapped SwiGLU, and one stacked read of Mini's previous pass. Five are new Triton kernel pairs under `halo/kernels/`, and `HALO_INKLING2_KERNELS=0` turns them off. On Hopper I also gave the family's FlexAttention kernel wider tiles. The diff holds a per-call plan for `gradient_checkpointing_plan: auto` as well, which is off by default and in no number below.
 
 ## Result
 
