@@ -79,10 +79,6 @@ It needs one GPU and took 4.1 minutes on an H200 from an empty cache. The code i
 - The step-1 loss at 1k, batch 1 has 0.38% of room inside its band on the H200 and 0.25% on the B200.
 - The diff also carries an opt-in checkpointing plan that is off by default and adds nothing to the result.
 
-## The credits ran out
-
-Every run was on Modal. The competition's Modal credits covered $230, and on 7 December I found out they were gone and that about $73 had already gone to my own card. I stopped the run I had going, which was the B200 comparison, and then decided it was worth paying for and started it again. By the end of that day Modal had metered $310.64 for December, and $80.10 of it was mine.
-
 ## What I built on
 
 - [Liger-Kernel](https://github.com/linkedin/Liger-Kernel): its fused linear cross-entropy scores the softcapped head.
@@ -92,7 +88,7 @@ Every run was on Modal. The competition's Modal credits covered $230, and on 7 D
 
 ## Platforms used
 
-- **Modal**: every measurement ran there. The benchmark runs and profiles used an H200, with one benchmark subset on a B200. The kernel tests used an L4, an H200 and a B200, and Halo's CPU tests ran on CPU containers. December's usage came to $310.64 through the 7th.
+- **Modal**: every measurement ran there. The benchmark runs and profiles used an H200, with one benchmark subset on a B200. The kernel tests used an L4, an H200 and a B200, and Halo's CPU tests ran on CPU containers. December's usage came to $310.64 through the 7th, and the competition's credits covered $230 of it with the rest on my own card.
 - **HuggingFace**: the model and the dataset come from the Hub.
 - **Lovable**: this page is hosted there.
 - **GitHub**: the code and its history.
