@@ -89,7 +89,7 @@ It needs one GPU and took 4.1 minutes on an H200 from an empty cache. The code i
 ## Platforms used
 
 - **Modal**: every measurement ran there. The benchmark runs and profiles used an H200, with one benchmark subset on a B200. The kernel tests used an L4, an H200 and a B200, and Halo's CPU tests ran on CPU containers. December's usage came to $310.64 through the 7th, and the competition's credits covered $230 of it with the rest on my own card.
-- **HuggingFace**: the model and the dataset come from the Hub.
+- **HuggingFace**: the model and the dataset come from the Hub. The model is `thinkingmachines/Inkling-2-Mini` at revision `fcd43a42`, and the data is the `train_sft` split of `HuggingFaceH4/ultrachat_200k` at revision `8049631c`, which are the revisions Halo's benchmark row pins.
 - **Lovable**: it built this page from the article's text, a single static page with the chart of the speedups, and it hosts the page.
 - **GitHub**: the code and its history.
 
